@@ -1,0 +1,76 @@
+import express from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+import ClubMembership from "../models/ClubMembership.js";
+import { requireAuth } from "../middleware/auth.js";
+
+const router = express.Router();
+
+router.post("/register", async (req, res, next) => {
+  try {
+    const name = req.body.name?.trim();
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
+
+    if (!name || !email || !password || password.length < 8) {
+      return res.status(400).json({
+        message: "Name, email, and an 8-character password are required",
+      });
+    }
+
+    if (await User.exists({ email })) {
+      return res.status(409).json({ message: "Email is already registered" });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const user = await User.create({ name, email, passwordHash });
+
+    res.status(201).json({
+      user: { id: user.id, name: user.name, email: user.email },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/login", async (req, res, next) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
+    const user = await User.findOne({ email }).select("+passwordHash");
+
+    if (!user || !(await bcrypt.compare(password || "", user.passwordHash))) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    const token = jwt.sign(
+      { id: user.id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "8h" }
+    );
+
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/memberships", requireAuth, async (req, res, next) => {
+  try {
+    const memberships = await ClubMembership.find({
+      userId: req.user.id,
+      status: "active",
+    }).populate("clubId", "name sport isActive");
+
+    res.json({ memberships });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
+
