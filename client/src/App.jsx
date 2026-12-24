@@ -3,6 +3,7 @@ import { api } from "./api";
 import { io } from "socket.io-client";
 import { API_URL } from "./api";
 import EquipmentPage from "./EquipmentPage";
+import TrainingSchedulePage from "./TrainingSchedulePage";
 
 export default function App() {
   const [token, setToken] = useState(
@@ -151,6 +152,16 @@ export default function App() {
   <EquipmentPage
     key={activeClubId}
     role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
+  />
+)}
+{activeClubId && (
+  <TrainingSchedulePage
+    key={`training-${activeClubId}`}
+    clubId={activeClubId}
+    role={
+      clubs.find((club) => club._id === activeClubId)
+        ?.membershipRole
+    }
   />
 )}
 
