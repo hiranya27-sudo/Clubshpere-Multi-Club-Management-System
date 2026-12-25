@@ -93,7 +93,7 @@ router.patch(
             }),
           },
         },
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
       );
       if (!club) {
         return res.status(404).json({ message: "Club not found" });
@@ -113,7 +113,7 @@ router.delete(
       const club = await Club.findByIdAndUpdate(
         req.clubId,
         { isActive: false },
-        { new: true }
+        { returnDocument: "after" }
       );
       if (!club) {
         return res.status(404).json({ message: "Club not found" });
