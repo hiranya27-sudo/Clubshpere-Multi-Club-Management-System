@@ -27,7 +27,11 @@ router.post("/register", async (req, res, next) => {
     const user = await User.create({ name, email, passwordHash });
 
     res.status(201).json({
-      user: { id: user.id, name: user.name, email: user.email },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (error) {
     next(error);
@@ -52,7 +56,11 @@ router.post("/login", async (req, res, next) => {
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (error) {
     next(error);
@@ -72,5 +80,33 @@ router.get("/memberships", requireAuth, async (req, res, next) => {
   }
 });
 
-export default router;
+router.post("/active-club", requireAuth, async (req, res, next) => {
+  try {
+    const { clubId } = req.body;
 
+    if (!clubId) {
+      return res.status(400).json({ message: "clubId is required" });
+    }
+
+    const membership = await ClubMembership.findOne({
+      userId: req.user.id,
+      clubId,
+      status: "active",
+    }).populate("clubId", "name sport isActive");
+
+    if (!membership || !membership.clubId?.isActive) {
+      return res.status(403).json({
+        message: "You are not an active member of this club",
+      });
+    }
+
+    res.json({
+      activeClub: membership.clubId,
+      role: membership.role,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
