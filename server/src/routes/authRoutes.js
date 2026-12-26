@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import ClubMembership from "../models/ClubMembership.js";
+import Club from "../models/Club.js";
 import { requireAuth } from "../middleware/auth.js";
 
 const router = express.Router();
@@ -15,7 +16,7 @@ router.post("/register", async (req, res, next) => {
 
     if (!name || !email || !password || password.length < 8) {
       return res.status(400).json({
-        message: "Name, email, and an 8-character password are required",
+        message: "Name, email, and a password of at least 8 characters are required",
       });
     }
 
@@ -27,7 +28,11 @@ router.post("/register", async (req, res, next) => {
     const user = await User.create({ name, email, passwordHash });
 
     res.status(201).json({
-      user: { id: user.id, name: user.name, email: user.email },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (error) {
     next(error);
@@ -52,7 +57,11 @@ router.post("/login", async (req, res, next) => {
 
     res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
     });
   } catch (error) {
     next(error);
@@ -72,11 +81,30 @@ router.get("/memberships", requireAuth, async (req, res, next) => {
   }
 });
 
-export default router;
+router.get("/context", requireAuth, async (req, res, next) => {
+  try {
+    const memberships = await ClubMembership.find({
+      userId: req.user.id,
+      status: "active",
+    }).populate("clubId", "name sport isActive");
+
+    const activeMemberships = memberships
+      .filter((membership) => membership.clubId?.isActive)
+      .map((membership) => ({
+        club: membership.clubId,
+        role: membership.role,
+        joinedAt: membership.joinedAt,
+      }));
+
+    res.json({ memberships: activeMemberships });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.post("/active-club", requireAuth, async (req, res, next) => {
   try {
-    const clubId = req.body.clubId;
+    const clubId = req.body?.clubId;
 
     if (!clubId) {
       return res.status(400).json({ message: "clubId is required" });
@@ -88,7 +116,7 @@ router.post("/active-club", requireAuth, async (req, res, next) => {
       status: "active",
     }).populate("clubId", "name sport isActive");
 
-    if (!membership) {
+    if (!membership || !membership.clubId?.isActive) {
       return res.status(403).json({
         message: "You are not an active member of this club",
       });
@@ -102,3 +130,5 @@ router.post("/active-club", requireAuth, async (req, res, next) => {
     next(error);
   }
 });
+
+export default router;
