@@ -1,12 +1,13 @@
 import express from "express";
 import Equipment from "../models/Equipment.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
+import { CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
 
 const router = express.Router();
 
 // Everyone in the club can view equipment, only these roles can change it.
-const canView = requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member");
-const canManage = requireClubRole("Club Admin", "Equipment Manager");
+const canView = requireClubRole(...CLUB_ROLE_GROUP.VIEW);
+const canManage = requireClubRole(...CLUB_ROLE_GROUP.MANAGE_EQUIPMENT);
 
 router.use(requireAuth);
 

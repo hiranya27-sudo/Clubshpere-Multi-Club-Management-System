@@ -4,6 +4,7 @@ import ClubMembership from "../models/ClubMembership.js";
 import MemberProfile from "../models/MemberProfile.js";
 import MembershipApplication from "../models/MembershipApplication.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
+import { CLUB_ROLE, CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
 
 const router = express.Router();
 
@@ -44,7 +45,7 @@ router.get("/discover", async (req, res, next) => {
 
 router.get(
   "/:clubId/member-profile",
-  requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member"),
+  requireClubRole(...CLUB_ROLE_GROUP.VIEW),
   async (req, res, next) => {
     try {
       const profile = await MemberProfile.findOne({
@@ -60,7 +61,7 @@ router.get(
 
 router.post(
   "/:clubId/member-profile",
-  requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member"),
+  requireClubRole(...CLUB_ROLE_GROUP.VIEW),
   async (req, res, next) => {
     try {
       const profile = await MemberProfile.findOneAndUpdate(
@@ -94,7 +95,7 @@ router.post(
 
 router.patch(
   "/:clubId/member-profile",
-  requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member"),
+  requireClubRole(...CLUB_ROLE_GROUP.VIEW),
   async (req, res, next) => {
     try {
       const allowedFields = [
@@ -133,7 +134,7 @@ router.patch(
 
 router.delete(
   "/:clubId/member-profile",
-  requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member"),
+  requireClubRole(...CLUB_ROLE_GROUP.VIEW),
   async (req, res, next) => {
     try {
       const profile = await MemberProfile.findOneAndDelete({
@@ -196,7 +197,7 @@ router.get("/:clubId/membership-applications/mine", async (req, res, next) => {
 
 router.get(
   "/:clubId/membership-applications",
-  requireClubRole("Club Admin"),
+  requireClubRole(...CLUB_ROLE_GROUP.MANAGE_MEMBERSHIPS),
   async (req, res, next) => {
     try {
       const applications = await MembershipApplication.find({
@@ -214,7 +215,7 @@ router.get(
 
 router.patch(
   "/:clubId/membership-applications/:applicationId/review",
-  requireClubRole("Club Admin"),
+  requireClubRole(...CLUB_ROLE_GROUP.MANAGE_MEMBERSHIPS),
   async (req, res, next) => {
     try {
       const status = req.body.status;
@@ -246,7 +247,7 @@ router.patch(
           { userId: application.userId, clubId: application.clubId },
           {
             $set: {
-              role: "Member",
+              role: CLUB_ROLE.MEMBER,
               status: "active",
               joinedAt: new Date(),
             },

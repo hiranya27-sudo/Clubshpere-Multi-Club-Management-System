@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import User from "./models/User.js";
 import Club from "./models/Club.js";
 import ClubMembership from "./models/ClubMembership.js";
+import { CLUB_ROLE } from "./constants/clubRoles.js";
 
 process.env.JWT_SECRET = "clubsphere-test-secret";
 
@@ -141,7 +142,7 @@ test("prevents a normal member from updating a club", async () => {
       await User.findOne({ email: "member@example.com" })
     )._id,
     clubId: created.body.club._id,
-    role: "Member",
+    role: CLUB_ROLE.MEMBER,
     status: "active",
   });
 
@@ -157,6 +158,40 @@ test("prevents a normal member from updating a club", async () => {
     .patch(`/api/clubs/${created.body.club._id}`)
     .set("Authorization", `Bearer ${login.body.token}`)
     .send({ name: "Unauthorized Change" })
+    .expect(403);
+});
+
+test("applies roles per club instead of globally per user", async () => {
+  const token = await registerAndLogin();
+
+  const adminClubResponse = await request(app)
+    .post("/api/clubs")
+    .set("Authorization", `Bearer ${token}`)
+    .send({ name: "Admin Club", sport: "Football" })
+    .expect(201);
+
+  const memberClubResponse = await request(app)
+    .post("/api/clubs")
+    .set("Authorization", `Bearer ${token}`)
+    .send({ name: "Member Club", sport: "Basketball" })
+    .expect(201);
+
+  const user = await User.findOne({ email: "admin@example.com" });
+  await ClubMembership.updateOne(
+    { userId: user._id, clubId: memberClubResponse.body.club._id },
+    { $set: { role: CLUB_ROLE.MEMBER } }
+  );
+
+  await request(app)
+    .patch(`/api/clubs/${adminClubResponse.body.club._id}`)
+    .set("Authorization", `Bearer ${token}`)
+    .send({ name: "Updated Admin Club" })
+    .expect(200);
+
+  await request(app)
+    .patch(`/api/clubs/${memberClubResponse.body.club._id}`)
+    .set("Authorization", `Bearer ${token}`)
+    .send({ name: "Unauthorized Update" })
     .expect(403);
 });
 

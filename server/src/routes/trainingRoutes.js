@@ -6,21 +6,16 @@ import {
   requireAuth,
   requireClubRole,
 } from "../middleware/auth.js";
+import { CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
 
 const router = express.Router();
 
 // All active club members can view training sessions.
-const canView = requireClubRole(
-  "Club Admin",
-  "Coach",
-  "Equipment Manager",
-  "Member"
-);
+const canView = requireClubRole(...CLUB_ROLE_GROUP.VIEW);
 
 // Only Club Admins and Coaches can manage sessions.
 const canManage = requireClubRole(
-  "Club Admin",
-  "Coach"
+  ...CLUB_ROLE_GROUP.MANAGE_TRAINING_AND_EVENTS
 );
 
 router.use(requireAuth);

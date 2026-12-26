@@ -2,6 +2,7 @@ import express from "express";
 import Club from "../models/Club.js";
 import ClubMembership from "../models/ClubMembership.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
+import { CLUB_ROLE, CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
 
 const router = express.Router();
 
@@ -47,7 +48,7 @@ router.post("/", async (req, res, next) => {
       await ClubMembership.create({
         userId: req.user.id,
         clubId: club.id,
-        role: "Club Admin",
+        role: CLUB_ROLE.ADMIN,
         status: "active",
       });
     } catch (error) {
@@ -63,7 +64,7 @@ router.post("/", async (req, res, next) => {
 
 router.get(
   "/:clubId",
-  requireClubRole("Club Admin", "Coach", "Equipment Manager", "Member"),
+  requireClubRole(...CLUB_ROLE_GROUP.VIEW),
   async (req, res, next) => {
     try {
       const club = await Club.findById(req.clubId);
@@ -79,7 +80,7 @@ router.get(
 
 router.patch(
   "/:clubId",
-  requireClubRole("Club Admin"),
+  requireClubRole(...CLUB_ROLE_GROUP.MANAGE_CLUB),
   async (req, res, next) => {
     try {
       const club = await Club.findByIdAndUpdate(
@@ -107,7 +108,7 @@ router.patch(
 
 router.delete(
   "/:clubId",
-  requireClubRole("Club Admin"),
+  requireClubRole(...CLUB_ROLE_GROUP.MANAGE_CLUB),
   async (req, res, next) => {
     try {
       const club = await Club.findByIdAndUpdate(
