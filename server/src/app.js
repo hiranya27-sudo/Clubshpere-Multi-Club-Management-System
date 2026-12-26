@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import authRoutes from "./routes/authRoutes.js";
 import clubRoutes from "./routes/clubRoutes.js";
+import eventRoutes from "./routes/eventRoutes.js";
 
 export function createApp() {
   const app = express();
@@ -19,7 +20,7 @@ export function createApp() {
 
   app.use("/api/auth", authRoutes);
   app.use("/api/clubs", clubRoutes);
-
+  app.use("/api/events", eventRoutes);
   app.use((error, req, res, next) => {
     console.error(error);
 
