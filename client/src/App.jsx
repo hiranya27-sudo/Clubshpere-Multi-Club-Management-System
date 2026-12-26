@@ -285,10 +285,25 @@ export default function App() {
     }
   }
 
-  function switchClub(clubId) {
+  async function switchClub(clubId) {
+  setLoading(true);
+  setMessage("");
+
+  try {
+    const data = await api("/api/auth/active-club", {
+      method: "POST",
+      body: JSON.stringify({ clubId }),
+    });
+
     localStorage.setItem("clubsphere_active_club", clubId);
     setActiveClubId(clubId);
+    setMessage(`Switched to ${data.activeClub.name}`);
+  } catch (error) {
+    setMessage(error.message);
+  } finally {
+    setLoading(false);
   }
+}
 
   function logout() {
     localStorage.removeItem("clubsphere_token");
