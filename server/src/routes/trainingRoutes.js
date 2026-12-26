@@ -1,0 +1,199 @@
+
+import express from "express";
+import mongoose from "mongoose";
+import TrainingSession from "../models/TrainingSession.js";
+import {
+  requireAuth,
+  requireClubRole,
+} from "../middleware/auth.js";
+
+const router = express.Router();
+
+// All active club members can view training sessions.
+const canView = requireClubRole(
+  "Club Admin",
+  "Coach",
+  "Equipment Manager",
+  "Member"
+);
+
+// Only Club Admins and Coaches can manage sessions.
+const canManage = requireClubRole(
+  "Club Admin",
+  "Coach"
+);
+
+router.use(requireAuth);
+
+// CREATE: Add a new training session.
+router.post("/", canManage, async (req, res, next) => {
+  try {
+    const {
+      title,
+      description,
+      location,
+      startTime,
+      endTime,
+    } = req.body;
+
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+
+    if (
+      !title ||
+      !location ||
+      !startTime ||
+      !endTime ||
+      !Number.isFinite(start.getTime()) ||
+      !Number.isFinite(end.getTime()) ||
+      end <= start
+    ) {
+      return res.status(400).json({
+        message: "Valid session details and times are required",
+      });
+    }
+
+    const session = await TrainingSession.create({
+      clubId: req.clubId,
+      title,
+      description,
+      location,
+      startTime: start,
+      endTime: end,
+      createdBy: req.user.id,
+    });
+
+    res.status(201).json({ session });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// READ: List the active club's sessions.
+router.get("/", canView, async (req, res, next) => {
+  try {
+    const sessions = await TrainingSession.find({
+      clubId: req.clubId,
+    }).sort({ startTime: 1 });
+
+    res.json({ sessions });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// READ: View a particular session.
+router.get("/:id", canView, async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid session ID",
+      });
+    }
+
+    const session = await TrainingSession.findOne({
+      _id: req.params.id,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    res.json({ session });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// UPDATE: Change an existing training session.
+router.patch("/:id", canManage, async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid session ID",
+      });
+    }
+
+    const session = await TrainingSession.findOne({
+      _id: req.params.id,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    const allowedFields = [
+      "title",
+      "description",
+      "location",
+      "startTime",
+      "endTime",
+    ];
+
+    const changes = {};
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        changes[field] = req.body[field];
+      }
+    }
+
+    const start = new Date(
+      changes.startTime ?? session.startTime
+    );
+    const end = new Date(
+      changes.endTime ?? session.endTime
+    );
+
+    if (
+      !Number.isFinite(start.getTime()) ||
+      !Number.isFinite(end.getTime()) ||
+      end <= start
+    ) {
+      return res.status(400).json({
+        message: "End time must be after start time",
+      });
+    }
+
+    Object.assign(session, changes);
+    await session.save();
+
+    res.json({ session });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE: Remove a training session.
+router.delete("/:id", canManage, async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        message: "Invalid session ID",
+      });
+    }
+
+    const session = await TrainingSession.findOneAndDelete({
+      _id: req.params.id,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
