@@ -277,6 +277,8 @@ export default function App() {
             : application
         )
       );
+      await loadClubs();
+      await loadDiscoverableClubs();
       setMessage(`Application ${status}.`);
     } catch (error) {
       setMessage(error.message);
@@ -285,25 +287,76 @@ export default function App() {
     }
   }
 
-  async function switchClub(clubId) {
-  setLoading(true);
-  setMessage("");
+  async function updateClub(clubId) {
+    const name = window.prompt("New club name");
+    if (!name?.trim()) return;
 
-  try {
-    const data = await api("/api/auth/active-club", {
-      method: "POST",
-      body: JSON.stringify({ clubId }),
-    });
+    setLoading(true);
+    setMessage("");
 
-    localStorage.setItem("clubsphere_active_club", clubId);
-    setActiveClubId(clubId);
-    setMessage(`Switched to ${data.activeClub.name}`);
-  } catch (error) {
-    setMessage(error.message);
-  } finally {
-    setLoading(false);
+    try {
+      await api(`/api/clubs/${clubId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: name.trim() }),
+      });
+
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage("Club updated.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
   }
-}
+
+  async function deleteClub(clubId) {
+    if (!window.confirm("Archive this club?")) return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      await api(`/api/clubs/${clubId}`, {
+        method: "DELETE",
+      });
+
+      if (activeClubId === clubId) {
+        localStorage.removeItem("clubsphere_active_club");
+        setActiveClubId("");
+      }
+
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage("Club archived.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function switchClub(clubId) {
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const data = await api("/api/auth/active-club", {
+        method: "POST",
+        body: JSON.stringify({ clubId }),
+      });
+
+      localStorage.setItem("clubsphere_active_club", clubId);
+      setActiveClubId(clubId);
+      setMessage(`Switched to ${data.activeClub.name}`);
+    } catch (error) {
+      localStorage.removeItem("clubsphere_active_club");
+      setActiveClubId("");
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function logout() {
     localStorage.removeItem("clubsphere_token");
@@ -401,7 +454,25 @@ export default function App() {
             {clubs.map((club) => (
               <li key={club._id}>
                 <strong>{club.name}</strong> — {club.sport} ({club.membershipRole})
-                <button onClick={() => switchClub(club._id)}>Switch</button>
+                <button disabled={loading} onClick={() => switchClub(club._id)}>
+                  Switch
+                </button>
+                {club.membershipRole === "Club Admin" && (
+                  <>
+                    <button
+                      disabled={loading}
+                      onClick={() => updateClub(club._id)}
+                    >
+                      Update
+                    </button>
+                    <button
+                      disabled={loading}
+                      onClick={() => deleteClub(club._id)}
+                    >
+                      Archive
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

@@ -46,3 +46,47 @@ curl http://localhost:5000/api/health
 - `GET /api/clubs/:clubId/membership-applications/mine`
 - `GET /api/clubs/:clubId/membership-applications`
 - `PATCH /api/clubs/:clubId/membership-applications/:applicationId/review`
+
+## API contract
+
+### Authentication
+
+POST /api/auth/register
+POST /api/auth/login
+GET /api/auth/memberships
+POST /api/auth/active-club
+
+### Clubs
+
+GET /api/clubs
+POST /api/clubs
+GET /api/clubs/:clubId
+PATCH /api/clubs/:clubId
+DELETE /api/clubs/:clubId
+
+### Authentication header
+
+Authorization: Bearer <JWT>
+
+### Club context header
+
+x-club-id: <clubId>
+
+### Standard success and error format
+
+Successful responses use JSON objects or arrays.
+
+Errors use:
+
+{
+"message": "Human-readable description"
+}
+
+### Status codes
+
+400 - Invalid input
+401 - Missing or invalid authentication
+403 - Forbidden or inactive club membership
+404 - Record not found
+409 - Duplicate record
+500 - Unexpected server error
