@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { io } from "socket.io-client";
 import { API_URL } from "./api";
+import EventPage from "./EventPage";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
 
@@ -365,6 +366,16 @@ export default function App() {
     }
   />
 )}
+
+      {activeClubId && (
+        <EventPage
+          key={activeClubId}
+          clubId={activeClubId}
+          role={
+            clubs.find((club) => club._id === activeClubId)?.membershipRole
+          }
+        />
+      )}
 
       <section>
         <h2>Your clubs</h2>
