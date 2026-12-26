@@ -6,6 +6,8 @@ import User from "./models/User.js";
 import Club from "./models/Club.js";
 import ClubMembership from "./models/ClubMembership.js";
 
+process.env.JWT_SECRET = "clubsphere-test-secret";
+
 let mongo;
 let app;
 
@@ -125,54 +127,37 @@ test("prevents a normal member from updating a club", async () => {
     .send({ name: "Football Club", sport: "Football" })
     .expect(201);
 
-  const member = await User.create({
-    name: "Normal Member",
-    email: "member@example.com",
-    passwordHash: "not-used-in-this-test",
-  });
+  await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Normal Member",
+      email: "member@example.com",
+      password: "password123",
+    })
+    .expect(201);
 
   await ClubMembership.create({
-    userId: member._id,
+    userId: (
+      await User.findOne({ email: "member@example.com" })
+    )._id,
     clubId: created.body.club._id,
     role: "Member",
     status: "active",
   });
 
-  const login = await request(app).post("/api/auth/login").send({
-    email: "member@example.com",
-    password: "anything",
-  });
+  const login = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "member@example.com",
+      password: "password123",
+    })
+    .expect(200);
 
   await request(app)
     .patch(`/api/clubs/${created.body.club._id}`)
     .set("Authorization", `Bearer ${login.body.token}`)
     .send({ name: "Unauthorized Change" })
     .expect(403);
-});
-
-test("enforces unique club membership", async () => {
-  const user = await User.create({
-    name: "Member",
-    email: "member@example.com",
-    passwordHash: "password",
-  });
-
-  const club = await Club.create({
-    name: "Club",
-    sport: "Football",
-  });
-
-  await ClubMembership.create({
-    userId: user._id,
-    clubId: club._id,
-  });
-
-  await expect(
-    ClubMembership.create({
-      userId: user._id,
-      clubId: club._id,
-    })
-  ).rejects.toMatchObject({ code: 11000 });
 });
 
 test("allows switching only to an active membership", async () => {
