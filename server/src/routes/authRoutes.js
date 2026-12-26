@@ -74,3 +74,31 @@ router.get("/memberships", requireAuth, async (req, res, next) => {
 
 export default router;
 
+router.post("/active-club", requireAuth, async (req, res, next) => {
+  try {
+    const clubId = req.body.clubId;
+
+    if (!clubId) {
+      return res.status(400).json({ message: "clubId is required" });
+    }
+
+    const membership = await ClubMembership.findOne({
+      userId: req.user.id,
+      clubId,
+      status: "active",
+    }).populate("clubId", "name sport isActive");
+
+    if (!membership) {
+      return res.status(403).json({
+        message: "You are not an active member of this club",
+      });
+    }
+
+    res.json({
+      activeClub: membership.clubId,
+      role: membership.role,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
