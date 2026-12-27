@@ -1,9 +1,10 @@
+import Attendance from "../models/Attendance.js";
 
 import express from "express";
 import mongoose from "mongoose";
 import TrainingSession from "../models/TrainingSession.js";
 import ClubMembership from "../models/ClubMembership.js";
-import { createAttendanceQrToken } from "../utils/attendanceQrToken.js";
+import { createAttendanceQrToken, verifyAttendanceQrToken } from "../utils/attendanceQrToken.js";
 import {
   requireAuth,
   requireClubRole,
@@ -382,6 +383,96 @@ router.post("/:id/qr", canManage, async (req, res, next) => {
       expiresInSeconds: 120,
     });
   } catch (error) {
+    next(error);
+  }
+});
+
+// WEEK 2: QR ATTENDANCE CHECK-IN
+router.post("/attendance/check-in", canView, async (req, res, next) => {
+  try {
+    const { qrToken } = req.body;
+
+    if (typeof qrToken !== "string" || !qrToken.trim()) {
+      return res.status(400).json({
+        message: "QR token is required",
+      });
+    }
+
+    let qrData;
+
+    // Verify the signature and expiration.
+    try {
+      qrData = verifyAttendanceQrToken(qrToken);
+    } catch (error) {
+      if (error.name === "TokenExpiredError") {
+        return res.status(410).json({
+          message: "QR token has expired",
+        });
+      }
+
+      return res.status(400).json({
+        message: "Invalid attendance QR token",
+      });
+    }
+
+    // The token must belong to the active club.
+    if (String(qrData.clubId) !== String(req.clubId)) {
+      return res.status(403).json({
+        message: "QR token belongs to another club",
+      });
+    }
+
+    if (!mongoose.isObjectIdOrHexString(qrData.sessionId)) {
+      return res.status(400).json({
+        message: "Invalid training session in QR token",
+      });
+    }
+
+    const session = await TrainingSession.findOne({
+      _id: qrData.sessionId,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    const now = new Date();
+
+    // Do not allow check-in outside session times.
+    if (now < session.startTime || now > session.endTime) {
+      return res.status(409).json({
+        message: "Training session is not currently active",
+      });
+    }
+
+    // The authenticated user is the attendee.
+    // Never accept userId from the request body.
+    const attendance = await Attendance.create({
+      clubId: req.clubId,
+      sessionId: session._id,
+      userId: req.user.id,
+      status: "present",
+      checkedInAt: now,
+      method: "QR",
+    });
+
+    res.set("Cache-Control", "no-store");
+
+    return res.status(201).json({
+      message: "Attendance recorded successfully",
+      attendance,
+    });
+  } catch (error) {
+    // MongoDB unique index prevents duplicate check-ins.
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Attendance already recorded for this session",
+      });
+    }
+
     next(error);
   }
 });
