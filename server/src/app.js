@@ -6,6 +6,8 @@ import eventRoutes from "./routes/eventRoutes.js";
 import membershipRoutes from "./routes/membershipRoutes.js";
 import equipmentRoutes from "./routes/equipmentRoutes.js";
 import allocationRoutes from "./routes/allocationRoutes.js";
+import announcementRoutes from "./routes/announcementRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 import trainingRoutes from "./routes/trainingRoutes.js";
 
 export function createApp() {
@@ -29,6 +31,8 @@ export function createApp() {
   app.use("/api/events", eventRoutes);
   app.use("/api/equipment", equipmentRoutes);
   app.use("/api/allocations", allocationRoutes);
+  app.use("/api/announcements", announcementRoutes);
+  app.use("/api/notifications", notificationRoutes);
 
   // Member 3: Training & Attendance module
   app.use("/api/training", trainingRoutes);
