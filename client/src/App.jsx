@@ -7,6 +7,7 @@ import NotificationPanel from "./NotificationPanel";
 import EventPage from "./EventPage";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
+import CoachAssignmentPanel from "./CoachAssignmentPanel";
 
 export default function App() {
   const [token, setToken] = useState(

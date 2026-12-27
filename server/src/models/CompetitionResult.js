@@ -12,11 +12,16 @@ const competitionResultSchema = new mongoose.Schema(
       ref: "Event",
       required: true,
     },
-    participantName: {
+    registrationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EventRegistration",
+      required: true,
+    },
+    category: {
       type: String,
       required: true,
       trim: true,
-      maxlength: 120,
+      maxlength: 80,
     },
     placement: {
       type: Number,
@@ -46,9 +51,14 @@ const competitionResultSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+competitionResultSchema.index(
+  { eventId: 1, registrationId: 1 },
+  { unique: true }
+);
 competitionResultSchema.index({
   clubId: 1,
   eventId: 1,
+  category: 1,
   placement: 1,
 });
 
