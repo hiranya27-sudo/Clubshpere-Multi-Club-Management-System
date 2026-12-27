@@ -163,7 +163,7 @@ router.delete(
           message: "Active event registration not found",
         });
       }
-      
+
       const activeFixture = await EventFixture.exists({
         clubId: req.clubId,
         eventId: event._id,
