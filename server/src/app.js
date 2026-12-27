@@ -27,12 +27,12 @@ export function createApp() {
   app.use("/api/clubs", membershipRoutes);
   app.use("/api/clubs", clubRoutes);
   app.use("/api/events", eventRoutes);
-  app.use("/api/event-registrations", eventRegistrationRoutes);
+  app.use("/api/events", eventRoutes);
+  app.use("/api/events", eventRegistrationRoutes);
   app.use("/api/equipment", equipmentRoutes);
 
   // Member 3: Training & Attendance module
   app.use("/api/training", trainingRoutes);
-
   app.use((error, req, res, next) => {
     console.error(error);
 
