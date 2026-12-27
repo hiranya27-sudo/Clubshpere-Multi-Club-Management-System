@@ -24,9 +24,14 @@ const canManage = requireClubRole(
   "Coach"
 );
 
+// Authentication is required for all routes.
 router.use(requireAuth);
 
-// CREATE: Add a new training session.
+
+// ==========================================
+// CREATE: Add a new training session
+// ==========================================
+
 router.post("/", canManage, async (req, res, next) => {
   try {
     const {
@@ -70,7 +75,11 @@ router.post("/", canManage, async (req, res, next) => {
   }
 });
 
-// READ: List the active club's sessions.
+
+// ==========================================
+// READ: List training sessions
+// ==========================================
+
 router.get("/", canView, async (req, res, next) => {
   try {
     const sessions = await TrainingSession.find({
@@ -83,7 +92,44 @@ router.get("/", canView, async (req, res, next) => {
   }
 });
 
-// READ: View a particular session.
+
+// ==========================================
+// WEEK 2 - MEMBER 3
+// LIST AVAILABLE COACHES
+// Club Admin only
+// ==========================================
+
+router.get(
+  "/coaches",
+  requireClubRole("Club Admin"),
+  async (req, res, next) => {
+    try {
+      const memberships = await ClubMembership.find({
+        clubId: req.clubId,
+        role: "Coach",
+        status: "active",
+      }).populate("userId", "name email");
+
+      const coaches = memberships
+        .filter((membership) => membership.userId)
+        .map((membership) => ({
+          _id: membership.userId._id,
+          name: membership.userId.name,
+          email: membership.userId.email,
+        }));
+
+      res.json({ coaches });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+
+// ==========================================
+// READ: View a particular session
+// ==========================================
+
 router.get("/:id", canView, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -109,7 +155,11 @@ router.get("/:id", canView, async (req, res, next) => {
   }
 });
 
-// UPDATE: Change an existing training session.
+
+// ==========================================
+// UPDATE: Change a training session
+// ==========================================
+
 router.patch("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -148,6 +198,7 @@ router.patch("/:id", canManage, async (req, res, next) => {
     const start = new Date(
       changes.startTime ?? session.startTime
     );
+
     const end = new Date(
       changes.endTime ?? session.endTime
     );
@@ -171,7 +222,11 @@ router.patch("/:id", canManage, async (req, res, next) => {
   }
 });
 
-// DELETE: Remove a training session.
+
+// ==========================================
+// DELETE: Remove a training session
+// ==========================================
+
 router.delete("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -197,7 +252,13 @@ router.delete("/:id", canManage, async (req, res, next) => {
   }
 });
 
- // ASSIGN COACH - Club Admin only
+
+// ==========================================
+// WEEK 2 - MEMBER 3
+// ASSIGN COACH TO TRAINING SESSION
+// Club Admin only
+// ==========================================
+
 router.patch(
   "/:id/coach",
   requireClubRole("Club Admin"),
@@ -205,7 +266,7 @@ router.patch(
     try {
       const { coachId } = req.body;
 
-      // Validate session ID and coach ID
+      // Validate identifiers.
       if (
         !mongoose.isObjectIdOrHexString(req.params.id) ||
         !mongoose.isObjectIdOrHexString(coachId)
@@ -215,7 +276,7 @@ router.patch(
         });
       }
 
-      // Verify the user is an active Coach in this club
+      // Verify the Coach belongs to this club.
       const coachMembership = await ClubMembership.findOne({
         userId: coachId,
         clubId: req.clubId,
@@ -229,14 +290,16 @@ router.patch(
         });
       }
 
-      // Update only a session belonging to the active club
+      // Assign Coach to a session in this club.
       const session = await TrainingSession.findOneAndUpdate(
         {
           _id: req.params.id,
           clubId: req.clubId,
         },
         {
-          $set: { assignedCoachId: coachId },
+          $set: {
+            assignedCoachId: coachId,
+          },
         },
         {
           returnDocument: "after",
@@ -259,5 +322,6 @@ router.patch(
     }
   }
 );
+
 
 export default router;
