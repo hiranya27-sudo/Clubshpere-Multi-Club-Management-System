@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand src",
-    "test:event": "node --test test/eventRoutes.test.js"
-  },
+  "dev": "node --watch src/server.js",
+  "start": "node src/server.js",
+  "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand src",
+  "test:event": "node --test test/eventRoutes.test.js test/eventWorkflowRoutes.test.js",
+  "migrate:event-registrations": "node scripts/migrateEventRegistrationsToMemberId.js"
+},
   "dependencies": {
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
