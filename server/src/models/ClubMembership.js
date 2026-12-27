@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { CLUB_ROLE } from "../constants/clubRoles.js";
 
 const clubMembershipSchema = new mongoose.Schema(
   {
@@ -6,8 +7,8 @@ const clubMembershipSchema = new mongoose.Schema(
     clubId: { type: mongoose.Schema.Types.ObjectId, ref: "Club", required: true },
     role: {
       type: String,
-      enum: ["Club Admin", "Coach", "Equipment Manager", "Member"],
-      default: "Member",
+      enum: Object.values(CLUB_ROLE),
+      default: CLUB_ROLE.MEMBER,
     },
     status: {
       type: String,

@@ -20,8 +20,8 @@ export function requireClubRole(...allowedRoles) {
     try {
       const clubId =
         req.params.clubId ||
-        req.body?.clubId ||
-        req.headers["x-club-id"];
+        req.headers["x-club-id"] ||
+        req.body?.clubId;
 
       if (!clubId) {
         return res.status(400).json({ message: "clubId is required" });
@@ -40,7 +40,7 @@ export function requireClubRole(...allowedRoles) {
       }
 
       req.membership = membership;
-      req.clubId = clubId;
+      req.clubId = membership.clubId;
       next();
     } catch (error) {
       next(error);
