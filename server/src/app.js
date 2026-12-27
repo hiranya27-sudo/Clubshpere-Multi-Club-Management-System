@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import authRoutes from "./routes/authRoutes.js";
@@ -6,6 +5,7 @@ import clubRoutes from "./routes/clubRoutes.js";
 import eventRoutes from "./routes/eventRoutes.js";
 import membershipRoutes from "./routes/membershipRoutes.js";
 import equipmentRoutes from "./routes/equipmentRoutes.js";
+import allocationRoutes from "./routes/allocationRoutes.js";
 import trainingRoutes from "./routes/trainingRoutes.js";
 
 export function createApp() {
@@ -28,6 +28,7 @@ export function createApp() {
   app.use("/api/clubs", clubRoutes);
   app.use("/api/events", eventRoutes);
   app.use("/api/equipment", equipmentRoutes);
+  app.use("/api/allocations", allocationRoutes);
 
   // Member 3: Training & Attendance module
   app.use("/api/training", trainingRoutes);
