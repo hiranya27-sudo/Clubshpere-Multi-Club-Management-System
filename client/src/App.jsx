@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { io } from "socket.io-client";
 import { API_URL } from "./api";
+import AnnouncementPage from "./AnnouncementPage";
+import NotificationPanel from "./NotificationPanel";
 import EventPage from "./EventPage";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
@@ -33,6 +35,7 @@ export default function App() {
   );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [liveNotification, setLiveNotification] = useState(null);
 
   async function loadClubs() {
     setLoading(true);
@@ -73,6 +76,7 @@ export default function App() {
 
     const socket = io(API_URL, { auth: { token } });
     socket.on("connect_error", (error) => setMessage(error.message));
+    socket.on("notification", setLiveNotification);
     return () => socket.disconnect();
   }, [token]);
 
@@ -417,7 +421,15 @@ export default function App() {
       </header>
 
       {message && <p role="alert">{message}</p>}
+      <NotificationPanel refreshKey={liveNotification?._id} />
       {activeClubId && <p>Active club: {activeClubId}</p>}
+      {activeClubId && (
+        <AnnouncementPage
+          key={`announcements-${activeClubId}`}
+          role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
+          refreshKey={liveNotification?._id}
+        />
+      )}
       {activeClubId && (
   <EquipmentPage
     key={`equipment-${activeClubId}`}
@@ -695,3 +707,4 @@ export default function App() {
     </main>
   );
 }
+
