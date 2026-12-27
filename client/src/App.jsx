@@ -331,49 +331,21 @@ export default function App() {
       )}
 
       {activeClubId && (
-        <p>
-          Active club: {activeClub?.name || activeClubId}
-        </p>
-      )}
-
-      {/* ===================================
-          MEMBER 5 - EQUIPMENT MODULE
-      =================================== */}
-
-      {activeClubId && activeClub && (
-        <EquipmentPage
-          key={`equipment-${activeClubId}`}
-          role={activeClubRole}
-        />
-      )}
-
-      {/* ===================================
-          MEMBER 3 - TRAINING SCHEDULE
-      =================================== */}
-
-      {activeClubId && activeClub && (
-        <TrainingSchedulePage
-          key={`training-${activeClubId}`}
-          clubId={activeClubId}
-          role={activeClubRole}
-        />
-      )}
-
-      {/* ===================================
-          MEMBER 3 - COACH ASSIGNMENT
-          WEEK 2 FEATURE
-      =================================== */}
-
-      {activeClubId && isClubAdmin && (
-        <CoachAssignmentPanel
-          key={`coach-${activeClubId}`}
-          clubId={activeClubId}
-        />
-      )}
-
-      {/* ===================================
-          USER CLUBS
-      =================================== */}
+  <EquipmentPage
+    key={`equipment-${activeClubId}`}
+    role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
+  />
+)}
+{activeClubId && (
+  <TrainingSchedulePage
+    key={`training-${activeClubId}`}
+    clubId={activeClubId}
+    role={
+      clubs.find((club) => club._id === activeClubId)
+        ?.membershipRole
+    }
+  />
+)}
 
       {activeClubId && (
         <EventPage
