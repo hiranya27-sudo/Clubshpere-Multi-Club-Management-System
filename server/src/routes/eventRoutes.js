@@ -4,7 +4,8 @@ import Event from "../models/Event.js";
 import EventRegistration from "../models/EventRegistration.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
 import { CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
-
+import EventFixture from "../models/EventFixture.js";
+import CompetitionResult from "../models/CompetitionResult.js";
 const router = express.Router();
 
 const canView = requireClubRole(...CLUB_ROLE_GROUP.VIEW);
@@ -214,6 +215,22 @@ router.delete("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid event ID" });
+    }
+      const eventRecords = {
+      clubId: req.clubId,
+      eventId: req.params.id,
+    };
+
+    const [hasRegistrations, hasFixtures, hasResults] = await Promise.all([
+      EventRegistration.exists(eventRecords),
+      EventFixture.exists(eventRecords),
+      CompetitionResult.exists(eventRecords),
+    ]);
+
+    if (hasRegistrations || hasFixtures || hasResults) {
+      return res.status(409).json({
+        message: "Remove event registrations, fixtures, and results first",
+      });
     }
 
     const event = await Event.findOneAndDelete({
