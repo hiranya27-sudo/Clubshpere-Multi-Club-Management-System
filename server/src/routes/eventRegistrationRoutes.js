@@ -163,6 +163,22 @@ router.delete(
           message: "Active event registration not found",
         });
       }
+      
+      const activeFixture = await EventFixture.exists({
+        clubId: req.clubId,
+        eventId: event._id,
+        status: { $ne: "cancelled" },
+        $or: [
+            { participantARegistrationId: registration._id },
+            { participantBRegistrationId: registration._id },
+          ],
+        });
+
+        if (activeFixture) {
+        return res.status(409).json({
+            message: "Remove or cancel the fixture before cancelling this registration",
+        });
+    }
 
       registration.status = "cancelled";
       registration.cancelledAt = new Date();
