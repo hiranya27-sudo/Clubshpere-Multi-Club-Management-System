@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import { createApp } from "./app.js";
 import { connectDatabase } from "./config/db.js";
 import ClubMembership from "./models/ClubMembership.js";
+import { setSocketServer, userRoom } from "./services/notificationService.js";
 
 const jwtSecret = process.env.JWT_SECRET;
 
@@ -21,6 +22,8 @@ const io = new Server(httpServer, {
     origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
   },
 });
+
+setSocketServer(io);
 
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token;
@@ -45,6 +48,9 @@ io.use((socket, next) => {
 
 io.on("connection", async (socket) => {
   try {
+    // Private room for this user's own notifications
+    await socket.join(userRoom(socket.data.userId));
+
     const memberships = await ClubMembership.find({
       userId: socket.data.userId,
       status: "active",

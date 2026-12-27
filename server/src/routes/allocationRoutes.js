@@ -4,6 +4,7 @@ import Equipment from "../models/Equipment.js";
 import EquipmentAllocation from "../models/EquipmentAllocation.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
 import { CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
+import { notifyUsers } from "../services/notificationService.js";
 
 const router = express.Router();
 
@@ -108,6 +109,11 @@ router.post("/", canManage, async (req, res, next) => {
         quantity,
         dueDate: due,
       });
+      await notifyUsers({
+        userIds: [borrower.userId],
+        clubId: req.clubId,
+        message: `You borrowed ${quantity} × ${item.name}, due ${due.toISOString().slice(0, 10)}`,
+      });
       res.status(201).json({
         allocation,
         availableQuantity: updated.availableQuantity,
@@ -164,15 +170,21 @@ router.patch("/:id/return", canManage, async (req, res, next) => {
       return res.status(409).json({ message: "This allocation was already returned" });
     }
 
-    await Equipment.updateOne(
+    const item = await Equipment.findOneAndUpdate(
       { _id: allocation.equipmentId, clubId: req.clubId },
       {
         $inc: {
           availableQuantity: allocation.quantity - writtenOff,
           totalQuantity: -writtenOff,
         },
-      }
+      },
+      { returnDocument: "after" }
     );
+    await notifyUsers({
+      userIds: [allocation.userId],
+      clubId: req.clubId,
+      message: `Your return of ${allocation.quantity} × ${item?.name ?? "equipment"} was recorded`,
+    });
     res.json({ allocation });
   } catch (error) {
     next(error);
