@@ -19,6 +19,28 @@ const eventSchema = new mongoose.Schema(
       maxlength: 1000,
       default: "",
     },
+    categories: {
+        type: [
+            {
+            type: String,
+            trim: true,
+            minlength: 1,
+            maxlength: 80,
+            },
+        ],
+        default: [],
+        validate: {
+            validator(categories) {
+            return (
+                Array.isArray(categories) &&
+                categories.every((category) => typeof category === "string") &&
+                new Set(categories.map((category) => category.toLowerCase())).size ===
+                categories.length
+                );
+            },
+            message: "Event categories must be unique",
+        },
+    },
     location: {
       type: String,
       required: true,

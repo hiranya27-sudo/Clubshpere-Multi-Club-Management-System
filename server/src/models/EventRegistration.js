@@ -12,10 +12,16 @@ const eventRegistrationSchema = new mongoose.Schema(
       ref: "Event",
       required: true,
     },
-    userId: {
+    memberId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    category: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 80,
     },
     status: {
       type: String,
@@ -26,12 +32,15 @@ const eventRegistrationSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    cancelledAt: {
+      type: Date,
+    },
   },
   { timestamps: true }
 );
 
 eventRegistrationSchema.index(
-  { eventId: 1, userId: 1 },
+  { eventId: 1, memberId: 1 },
   { unique: true }
 );
 eventRegistrationSchema.index({ clubId: 1, eventId: 1 });
