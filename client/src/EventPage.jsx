@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import EventWorkflowPanel from "./EventWorkflowPanel";
 
 const EMPTY_FORM = {
   title: "",
@@ -7,6 +8,7 @@ const EMPTY_FORM = {
   location: "",
   startTime: "",
   endTime: "",
+  categoriesText: "",
 };
 
 function toLocalDateTime(value) {
@@ -16,6 +18,16 @@ function toLocalDateTime(value) {
   );
 
   return localDate.toISOString().slice(0, 16);
+}
+
+function parseCategories(value) {
+  const categories = value
+    .split(",")
+    .map((category) => category.trim())
+    .filter(Boolean);
+
+  const normalized = categories.map((category) => category.toLowerCase());
+  return new Set(normalized).size === categories.length ? categories : null;
 }
 
 export default function EventPage({ clubId, role }) {
@@ -95,6 +107,7 @@ export default function EventPage({ clubId, role }) {
       location: event.location,
       startTime: toLocalDateTime(event.startTime),
       endTime: toLocalDateTime(event.endTime),
+      categoriesText: (event.categories || []).join(", "),
     });
     setError("");
     setMessage("");
@@ -107,6 +120,12 @@ export default function EventPage({ clubId, role }) {
 
     const start = new Date(form.startTime);
     const end = new Date(form.endTime);
+    const categories = parseCategories(form.categoriesText);
+
+    if (categories === null) {
+      setError("Category names must be unique.");
+      return;
+    }
 
     if (
       !Number.isFinite(start.getTime()) ||
@@ -125,9 +144,12 @@ export default function EventPage({ clubId, role }) {
         {
           method: editingId ? "PATCH" : "POST",
           body: JSON.stringify({
-            ...form,
+            title: form.title,
+            description: form.description,
+            location: form.location,
             startTime: start.toISOString(),
             endTime: end.toISOString(),
+            categories,
           }),
         }
       );
@@ -206,6 +228,19 @@ export default function EventPage({ clubId, role }) {
 
             <div>
               <label>
+                Categories, separated by commas
+                <input
+                  value={form.categoriesText}
+                  onChange={(event) =>
+                    setForm({ ...form, categoriesText: event.target.value })
+                  }
+                  placeholder="Open, Under 18, Lightweight"
+                />
+              </label>
+            </div>
+
+            <div>
+              <label>
                 Location
                 <input
                   value={form.location}
@@ -276,10 +311,7 @@ export default function EventPage({ clubId, role }) {
               <strong>{event.title}</strong>
               {" — "}
               {new Date(event.startTime).toLocaleString()}
-              <button
-                type="button"
-                onClick={() => viewEvent(event._id)}
-              >
+              <button type="button" onClick={() => viewEvent(event._id)}>
                 View details
               </button>
             </li>
@@ -295,11 +327,13 @@ export default function EventPage({ clubId, role }) {
           <p>{selectedEvent.description || "No description provided."}</p>
           <p>Location: {selectedEvent.location}</p>
           <p>
-            Starts: {new Date(selectedEvent.startTime).toLocaleString()}
+            Categories:{" "}
+            {(selectedEvent.categories || []).length
+              ? selectedEvent.categories.join(", ")
+              : "None"}
           </p>
-          <p>
-            Ends: {new Date(selectedEvent.endTime).toLocaleString()}
-          </p>
+          <p>Starts: {new Date(selectedEvent.startTime).toLocaleString()}</p>
+          <p>Ends: {new Date(selectedEvent.endTime).toLocaleString()}</p>
 
           {canManage && (
             <>
@@ -319,6 +353,12 @@ export default function EventPage({ clubId, role }) {
               </button>
             </>
           )}
+
+          <EventWorkflowPanel
+            key={selectedEvent._id}
+            event={selectedEvent}
+            role={role}
+          />
         </article>
       )}
     </section>
