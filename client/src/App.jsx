@@ -420,7 +420,7 @@ export default function App() {
       {activeClubId && <p>Active club: {activeClubId}</p>}
       {activeClubId && (
   <EquipmentPage
-    key={activeClubId}
+    key={`equipment-${activeClubId}`}
     role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
   />
 )}
@@ -695,4 +695,3 @@ export default function App() {
     </main>
   );
 }
-
