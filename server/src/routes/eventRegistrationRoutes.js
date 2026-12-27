@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Event from "../models/Event.js";
 import EventRegistration from "../models/EventRegistration.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
+import EventFixture from "../models/EventFixture.js";
 
 const router = express.Router();
 
