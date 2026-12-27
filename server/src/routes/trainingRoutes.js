@@ -2,6 +2,8 @@
 import express from "express";
 import mongoose from "mongoose";
 import TrainingSession from "../models/TrainingSession.js";
+import ClubMembership from "../models/ClubMembership.js";
+import { createAttendanceQrToken } from "../utils/attendanceQrToken.js";
 import {
   requireAuth,
   requireClubRole,
@@ -18,9 +20,14 @@ const canManage = requireClubRole(
   ...CLUB_ROLE_GROUP.MANAGE_TRAINING_AND_EVENTS
 );
 
+// Authentication is required for all routes.
 router.use(requireAuth);
 
-// CREATE: Add a new training session.
+
+// ==========================================
+// CREATE: Add a new training session
+// ==========================================
+
 router.post("/", canManage, async (req, res, next) => {
   try {
     const {
@@ -64,7 +71,11 @@ router.post("/", canManage, async (req, res, next) => {
   }
 });
 
-// READ: List the active club's sessions.
+
+// ==========================================
+// READ: List training sessions
+// ==========================================
+
 router.get("/", canView, async (req, res, next) => {
   try {
     const sessions = await TrainingSession.find({
@@ -77,7 +88,44 @@ router.get("/", canView, async (req, res, next) => {
   }
 });
 
-// READ: View a particular session.
+
+// ==========================================
+// WEEK 2 - MEMBER 3
+// LIST AVAILABLE COACHES
+// Club Admin only
+// ==========================================
+
+router.get(
+  "/coaches",
+  requireClubRole("Club Admin"),
+  async (req, res, next) => {
+    try {
+      const memberships = await ClubMembership.find({
+        clubId: req.clubId,
+        role: "Coach",
+        status: "active",
+      }).populate("userId", "name email");
+
+      const coaches = memberships
+        .filter((membership) => membership.userId)
+        .map((membership) => ({
+          _id: membership.userId._id,
+          name: membership.userId.name,
+          email: membership.userId.email,
+        }));
+
+      res.json({ coaches });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+
+// ==========================================
+// READ: View a particular session
+// ==========================================
+
 router.get("/:id", canView, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -103,7 +151,11 @@ router.get("/:id", canView, async (req, res, next) => {
   }
 });
 
-// UPDATE: Change an existing training session.
+
+// ==========================================
+// UPDATE: Change a training session
+// ==========================================
+
 router.patch("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -142,6 +194,7 @@ router.patch("/:id", canManage, async (req, res, next) => {
     const start = new Date(
       changes.startTime ?? session.startTime
     );
+
     const end = new Date(
       changes.endTime ?? session.endTime
     );
@@ -165,7 +218,11 @@ router.patch("/:id", canManage, async (req, res, next) => {
   }
 });
 
-// DELETE: Remove a training session.
+
+// ==========================================
+// DELETE: Remove a training session
+// ==========================================
+
 router.delete("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -186,6 +243,144 @@ router.delete("/:id", canManage, async (req, res, next) => {
     }
 
     res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// ==========================================
+// WEEK 2 - MEMBER 3
+// ASSIGN COACH TO TRAINING SESSION
+// Club Admin only
+// ==========================================
+
+router.patch(
+  "/:id/coach",
+  requireClubRole("Club Admin"),
+  async (req, res, next) => {
+    try {
+      const { coachId } = req.body;
+
+      // Validate identifiers.
+      if (
+        !mongoose.isObjectIdOrHexString(req.params.id) ||
+        !mongoose.isObjectIdOrHexString(coachId)
+      ) {
+        return res.status(400).json({
+          message: "Invalid session or coach ID",
+        });
+      }
+
+      // Verify the Coach belongs to this club.
+      const coachMembership = await ClubMembership.findOne({
+        userId: coachId,
+        clubId: req.clubId,
+        role: "Coach",
+        status: "active",
+      });
+
+      if (!coachMembership) {
+        return res.status(400).json({
+          message: "User is not an active Coach in this club",
+        });
+      }
+
+      // Assign Coach to a session in this club.
+      const session = await TrainingSession.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          clubId: req.clubId,
+        },
+        {
+          $set: {
+            assignedCoachId: coachId,
+          },
+        },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+
+      if (!session) {
+        return res.status(404).json({
+          message: "Training session not found",
+        });
+      }
+
+      res.json({
+        message: "Coach assigned successfully",
+        session,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+
+// WEEK 2: QR TOKEN GENERATION ENDPOINT
+router.post("/:id/qr", canManage, async (req, res, next) => {
+  try {
+    const sessionId = req.params.id;
+
+    if (!mongoose.isValidObjectId(sessionId)) {
+      return res.status(400).json({
+        message: "Invalid training session ID",
+      });
+    }
+
+    const session = await TrainingSession.findOne({
+      _id: sessionId,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    const membership = await ClubMembership.findOne({
+      clubId: req.clubId,
+      userId: req.user.id,
+      status: "active",
+    });
+
+    const isAdmin = membership?.role === "Club Admin";
+
+    const isAssignedCoach =
+      membership?.role === "Coach" &&
+      String(session.assignedCoachId) === String(req.user.id);
+
+    if (!isAdmin && !isAssignedCoach) {
+      return res.status(403).json({
+        message: "Only the Club Admin or assigned Coach can generate QR tokens",
+      });
+    }
+
+    const now = new Date();
+
+    if (now < session.startTime || now > session.endTime) {
+      return res.status(409).json({
+        message: "Training session is not currently active",
+      });
+    }
+
+    const qrToken = createAttendanceQrToken({
+      clubId: req.clubId,
+      sessionId: session._id,
+    });
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      message: "QR token generated successfully",
+      sessionId: session._id,
+      qrToken,
+      expiresInSeconds: 120,
+    });
   } catch (error) {
     next(error);
   }

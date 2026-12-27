@@ -7,6 +7,8 @@ import membershipRoutes from "./routes/membershipRoutes.js";
 import equipmentRoutes from "./routes/equipmentRoutes.js";
 import allocationRoutes from "./routes/allocationRoutes.js";
 import trainingRoutes from "./routes/trainingRoutes.js";
+import eventRegistrationRoutes from "./routes/eventRegistrationRoutes.js";
+import eventCompetitionRoutes from "./routes/eventCompetitionRoutes.js";
 
 export function createApp() {
   const app = express();
@@ -27,12 +29,16 @@ export function createApp() {
   app.use("/api/clubs", membershipRoutes);
   app.use("/api/clubs", clubRoutes);
   app.use("/api/events", eventRoutes);
+  app.use("/api/events", eventRoutes);
+  app.use("/api/events", eventRegistrationRoutes);
+  app.use("/api/events", eventRoutes);
+  app.use("/api/events", eventRegistrationRoutes);
+  app.use("/api/events", eventCompetitionRoutes);
   app.use("/api/equipment", equipmentRoutes);
   app.use("/api/allocations", allocationRoutes);
 
   // Member 3: Training & Attendance module
   app.use("/api/training", trainingRoutes);
-
   app.use((error, req, res, next) => {
     console.error(error);
 

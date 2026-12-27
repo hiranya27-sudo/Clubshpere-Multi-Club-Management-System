@@ -1,9 +1,11 @@
 import express from "express";
 import mongoose from "mongoose";
 import Event from "../models/Event.js";
+import EventRegistration from "../models/EventRegistration.js";
 import { requireAuth, requireClubRole } from "../middleware/auth.js";
 import { CLUB_ROLE_GROUP } from "../constants/clubRoles.js";
-
+import EventFixture from "../models/EventFixture.js";
+import CompetitionResult from "../models/CompetitionResult.js";
 const router = express.Router();
 
 const canView = requireClubRole(...CLUB_ROLE_GROUP.VIEW);
@@ -18,12 +20,44 @@ function parseDate(value) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+function normalizeCategories(value) {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const categories = [];
+
+  for (const category of value) {
+    if (typeof category !== "string") {
+      return null;
+    }
+
+    const trimmed = category.trim();
+    if (!trimmed || trimmed.length > 80) {
+      return null;
+    }
+
+    categories.push(trimmed);
+  }
+
+  const normalized = categories.map((category) => category.toLowerCase());
+  return new Set(normalized).size === categories.length ? categories : null;
+}
+
 router.use(requireAuth);
 
 router.post("/", canManage, async (req, res, next) => {
   try {
     const { title, description, location, startTime, endTime } =
       req.body || {};
+    const categories =
+      req.body?.categories === undefined
+        ? []
+        : normalizeCategories(req.body.categories);
+
+    if (categories === null) {
+      return res.status(400).json({ message: "Invalid event categories" });
+    }
 
     const start = parseDate(startTime);
     const end = parseDate(endTime);
@@ -51,6 +85,7 @@ router.post("/", canManage, async (req, res, next) => {
       startTime: start,
       endTime: end,
       createdBy: req.user.id,
+      categories,
     });
 
     res.status(201).json({ event });
@@ -61,8 +96,9 @@ router.post("/", canManage, async (req, res, next) => {
 
 router.get("/", canView, async (req, res, next) => {
   try {
-    const events = await Event.find({ clubId: req.clubId })
-      .sort({ startTime: 1 });
+    const events = await Event.find({ clubId: req.clubId }).sort({
+      startTime: 1,
+    });
 
     res.json({ events });
   } catch (error) {
@@ -108,6 +144,14 @@ router.patch("/:id", canManage, async (req, res, next) => {
 
     const { title, description, location, startTime, endTime } =
       req.body || {};
+    const categories =
+      req.body?.categories === undefined
+        ? undefined
+        : normalizeCategories(req.body.categories);
+
+    if (categories === null) {
+      return res.status(400).json({ message: "Invalid event categories" });
+    }
 
     if (
       (title !== undefined &&
@@ -136,6 +180,30 @@ router.patch("/:id", canManage, async (req, res, next) => {
     if (startTime !== undefined) event.startTime = start;
     if (endTime !== undefined) event.endTime = end;
 
+    if (categories !== undefined) {
+      const currentCategories = event.categories || [];
+      const categoriesChanged =
+        currentCategories.length !== categories.length ||
+        currentCategories.some(
+          (category, index) => category !== categories[index]
+        );
+
+      if (categoriesChanged) {
+        const hasRegistrations = await EventRegistration.exists({
+          clubId: req.clubId,
+          eventId: event._id,
+        });
+
+        if (hasRegistrations) {
+          return res.status(409).json({
+            message: "Categories cannot change after registrations are created",
+          });
+        }
+
+        event.categories = categories;
+      }
+    }
+
     await event.save();
     res.json({ event });
   } catch (error) {
@@ -147,6 +215,22 @@ router.delete("/:id", canManage, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid event ID" });
+    }
+      const eventRecords = {
+      clubId: req.clubId,
+      eventId: req.params.id,
+    };
+
+    const [hasRegistrations, hasFixtures, hasResults] = await Promise.all([
+      EventRegistration.exists(eventRecords),
+      EventFixture.exists(eventRecords),
+      CompetitionResult.exists(eventRecords),
+    ]);
+
+    if (hasRegistrations || hasFixtures || hasResults) {
+      return res.status(409).json({
+        message: "Remove event registrations, fixtures, and results first",
+      });
     }
 
     const event = await Event.findOneAndDelete({
