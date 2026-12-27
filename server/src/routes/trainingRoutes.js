@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import TrainingSession from "../models/TrainingSession.js";
 import ClubMembership from "../models/ClubMembership.js";
+import { createAttendanceQrToken } from "../utils/attendanceQrToken.js";
 import {
   requireAuth,
   requireClubRole,
@@ -323,5 +324,71 @@ router.patch(
   }
 );
 
+
+// WEEK 2: QR TOKEN GENERATION ENDPOINT
+router.post("/:id/qr", canManage, async (req, res, next) => {
+  try {
+    const sessionId = req.params.id;
+
+    if (!mongoose.isValidObjectId(sessionId)) {
+      return res.status(400).json({
+        message: "Invalid training session ID",
+      });
+    }
+
+    const session = await TrainingSession.findOne({
+      _id: sessionId,
+      clubId: req.clubId,
+    });
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Training session not found",
+      });
+    }
+
+    const membership = await ClubMembership.findOne({
+      clubId: req.clubId,
+      userId: req.user.id,
+      status: "active",
+    });
+
+    const isAdmin = membership?.role === "Club Admin";
+
+    const isAssignedCoach =
+      membership?.role === "Coach" &&
+      String(session.assignedCoachId) === String(req.user.id);
+
+    if (!isAdmin && !isAssignedCoach) {
+      return res.status(403).json({
+        message: "Only the Club Admin or assigned Coach can generate QR tokens",
+      });
+    }
+
+    const now = new Date();
+
+    if (now < session.startTime || now > session.endTime) {
+      return res.status(409).json({
+        message: "Training session is not currently active",
+      });
+    }
+
+    const qrToken = createAttendanceQrToken({
+      clubId: req.clubId,
+      sessionId: session._id,
+    });
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+      message: "QR token generated successfully",
+      sessionId: session._id,
+      qrToken,
+      expiresInSeconds: 120,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 export default router;
