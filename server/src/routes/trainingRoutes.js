@@ -2,6 +2,7 @@
 import express from "express";
 import mongoose from "mongoose";
 import TrainingSession from "../models/TrainingSession.js";
+import ClubMembership from "../models/ClubMembership.js";
 import {
   requireAuth,
   requireClubRole,
@@ -195,5 +196,68 @@ router.delete("/:id", canManage, async (req, res, next) => {
     next(error);
   }
 });
+
+ // ASSIGN COACH - Club Admin only
+router.patch(
+  "/:id/coach",
+  requireClubRole("Club Admin"),
+  async (req, res, next) => {
+    try {
+      const { coachId } = req.body;
+
+      // Validate session ID and coach ID
+      if (
+        !mongoose.isObjectIdOrHexString(req.params.id) ||
+        !mongoose.isObjectIdOrHexString(coachId)
+      ) {
+        return res.status(400).json({
+          message: "Invalid session or coach ID",
+        });
+      }
+
+      // Verify the user is an active Coach in this club
+      const coachMembership = await ClubMembership.findOne({
+        userId: coachId,
+        clubId: req.clubId,
+        role: "Coach",
+        status: "active",
+      });
+
+      if (!coachMembership) {
+        return res.status(400).json({
+          message: "User is not an active Coach in this club",
+        });
+      }
+
+      // Update only a session belonging to the active club
+      const session = await TrainingSession.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          clubId: req.clubId,
+        },
+        {
+          $set: { assignedCoachId: coachId },
+        },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+
+      if (!session) {
+        return res.status(404).json({
+          message: "Training session not found",
+        });
+      }
+
+      res.json({
+        message: "Coach assigned successfully",
+        session,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 export default router;
