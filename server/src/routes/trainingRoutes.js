@@ -572,4 +572,138 @@ router.get(
   }
 );
 
+// WEEK 2: AUTHORIZED ATTENDANCE CORRECTIONS
+router.patch(
+  "/:id/attendance/:attendanceId/correct",
+  canManage,
+  async (req, res, next) => {
+    try {
+      const { id, attendanceId } = req.params;
+      const { status, reason } = req.body ?? {};
+
+      const allowedStatuses = [
+        "present",
+        "absent",
+        "late",
+        "excused",
+      ];
+
+      if (
+        !mongoose.isValidObjectId(id) ||
+        !mongoose.isValidObjectId(attendanceId)
+      ) {
+        return res.status(400).json({
+          message: "Invalid session or attendance ID",
+        });
+      }
+
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          message: "Invalid attendance status",
+        });
+      }
+
+      if (
+        typeof reason !== "string" ||
+        !reason.trim() ||
+        reason.trim().length > 500
+      ) {
+        return res.status(400).json({
+          message: "A correction reason of 1-500 characters is required",
+        });
+      }
+
+      const session = await TrainingSession.findOne({
+        _id: id,
+        clubId: req.clubId,
+      });
+
+      if (!session) {
+        return res.status(404).json({
+          message: "Training session not found",
+        });
+      }
+
+      const membership = await ClubMembership.findOne({
+        clubId: req.clubId,
+        userId: req.user.id,
+        status: "active",
+      });
+
+      const isAdmin = membership?.role === "Club Admin";
+
+      const isAssignedCoach =
+        membership?.role === "Coach" &&
+        String(session.assignedCoachId) ===
+          String(req.user.id);
+
+      if (!isAdmin && !isAssignedCoach) {
+        return res.status(403).json({
+          message: "Not authorized to correct this attendance",
+        });
+      }
+
+      const current = await Attendance.findOne({
+        _id: attendanceId,
+        sessionId: session._id,
+        clubId: req.clubId,
+      });
+
+      if (!current) {
+        return res.status(404).json({
+          message: "Attendance record not found",
+        });
+      }
+
+      if (current.status === status) {
+        return res.status(409).json({
+          message: "Attendance already has this status",
+        });
+      }
+
+      // Atomically update the status and append the audit entry.
+      // The old-status filter detects concurrent corrections.
+      const attendance = await Attendance.findOneAndUpdate(
+        {
+          _id: current._id,
+          sessionId: session._id,
+          clubId: req.clubId,
+          status: current.status,
+        },
+        {
+          $set: { status },
+          $push: {
+            corrections: {
+              previousStatus: current.status,
+              newStatus: status,
+              reason: reason.trim(),
+              correctedBy: req.user.id,
+              correctedAt: new Date(),
+            },
+          },
+        },
+        {
+          returnDocument: "after",
+          runValidators: true,
+        }
+      );
+
+      if (!attendance) {
+        return res.status(409).json({
+          message: "Attendance changed during correction. Retry.",
+        });
+      }
+
+      res.set("Cache-Control", "no-store");
+
+      return res.json({
+        message: "Attendance corrected successfully",
+        attendance,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export default router;
