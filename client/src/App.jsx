@@ -8,6 +8,7 @@ import EventPage from "./EventPage";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
 import CoachAssignmentPanel from "./CoachAssignmentPanel";
+import AttendanceHistoryPage from "./AttendanceHistoryPage";
 
 export default function App() {
   const [token, setToken] = useState(
@@ -447,6 +448,27 @@ export default function App() {
     }
   />
 )}
+      {/* MEMBER 3 - WEEK 2: ATTENDANCE HISTORY */}
+      {activeClubId && (
+        <AttendanceHistoryPage
+          key={`attendance-${activeClubId}`}
+          clubId={activeClubId}
+          role={clubs.find(
+            (club) => club._id === activeClubId
+          )?.membershipRole}
+        />
+      )}
+
+      {/* MEMBER 3 - WEEK 2: COACH ASSIGNMENT */}
+      {activeClubId &&
+        clubs.find(
+          (club) => club._id === activeClubId
+        )?.membershipRole === "Club Admin" && (
+          <CoachAssignmentPanel
+            key={`coach-${activeClubId}`}
+            clubId={activeClubId}
+          />
+        )}
 
       {activeClubId && (
         <EventPage
@@ -466,7 +488,7 @@ export default function App() {
           <ul>
             {clubs.map((club) => (
               <li key={club._id}>
-                <strong>{club.name}</strong> — {club.sport} ({club.membershipRole})
+                <strong>{club.name}</strong> ΓÇö {club.sport} ({club.membershipRole})
                 <button disabled={loading} onClick={() => switchClub(club._id)}>
                   Switch
                 </button>
@@ -536,11 +558,11 @@ export default function App() {
           <ul>
             {discoverableClubs.map((club) => (
               <li key={club._id}>
-                <strong>{club.name}</strong> — {club.sport}
+                <strong>{club.name}</strong> ΓÇö {club.sport}
                 {club.membershipRole ? (
-                  <span> — Already a member ({club.membershipRole})</span>
+                  <span> ΓÇö Already a member ({club.membershipRole})</span>
                 ) : club.applicationStatus === "pending" ? (
-                  <span> — Application pending</span>
+                  <span> ΓÇö Application pending</span>
                 ) : (
                   <button
                     disabled={loading}
@@ -708,4 +730,3 @@ export default function App() {
     </main>
   );
 }
-
