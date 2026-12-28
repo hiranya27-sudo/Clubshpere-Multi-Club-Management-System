@@ -6,6 +6,50 @@ import { io } from "socket.io-client";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
 import CoachAssignmentPanel from "./CoachAssignmentPanel";
+import AttendanceHistoryPage from "./AttendanceHistoryPage";
+import EventPage from "./EventPage";
+
+// Existing member-profile fields, shared by create/edit/reset actions.
+const emptyProfile = {
+  phone: "",
+  dateOfBirth: "",
+  gender: "",
+  position: "",
+  bio: "",
+  emergencyContactName: "",
+  emergencyContactPhone: "",
+};
+
+// Check the three membership routes against server/src/routes/clubRoutes.js.
+// Their exact paths were not provided with the pasted App.jsx.
+
+const clubEndpoints = {
+  discoverable: "/api/clubs/discover",
+
+  applications: (clubId) =>
+    `/api/clubs/${clubId}/membership-applications`,
+
+  reviewApplication: (clubId, applicationId) =>
+    `/api/clubs/${clubId}/membership-applications/${applicationId}/review`,
+
+  profile: (clubId) =>
+    `/api/clubs/${clubId}/member-profile`,
+};
+
+
+function normalizeProfile(profile = {}) {
+  return {
+    phone: profile.phone || "",
+    dateOfBirth: profile.dateOfBirth
+      ? String(profile.dateOfBirth).slice(0, 10)
+      : "",
+    gender: profile.gender || "",
+    position: profile.position || "",
+    bio: profile.bio || "",
+    emergencyContactName: profile.emergencyContactName || "",
+    emergencyContactPhone: profile.emergencyContactPhone || "",
+  };
+}
 
 export default function App() {
   const [token, setToken] = useState(
@@ -35,6 +79,14 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Club discovery, membership applications, and member profile.
+  const [discoverableClubs, setDiscoverableClubs] = useState([]);
+  const [applicationNote, setApplicationNote] = useState("");
+  const [clubApplications, setClubApplications] = useState([]);
+  const [profileForm, setProfileForm] = useState({ ...emptyProfile });
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [clubDataLoading, setClubDataLoading] = useState(false);
+
   // ======================================
   // LOAD USER CLUBS
   // ======================================
@@ -44,7 +96,61 @@ export default function App() {
 
     try {
       const data = await api("/api/clubs");
-      setClubs(data.clubs);
+      setClubs(data.clubs || []);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ======================================
+  // CLUB DISCOVERY AND APPLICATION WORKFLOWS
+  // ======================================
+
+  async function loadDiscoverableClubs() {
+    try {
+      const data = await api(clubEndpoints.discoverable);
+      setDiscoverableClubs(
+        Array.isArray(data) ? data : data.clubs || data.discoverableClubs || []
+      );
+    } catch (error) {
+      setMessage(`Could not load discoverable clubs: ${error.message}`);
+    }
+  }
+
+  async function submitMembershipApplication(clubId) {
+    setLoading(true);
+    setMessage("");
+    try {
+      await api(clubEndpoints.applications(clubId), {
+        method: "POST",
+        body: JSON.stringify({ note: applicationNote.trim() }),
+      });
+      setApplicationNote("");
+      setMessage("Membership application submitted.");
+      await loadDiscoverableClubs();
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function reviewMembershipApplication(applicationId, status) {
+    if (!activeClubId || !["approved", "rejected"].includes(status)) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      await api(clubEndpoints.reviewApplication(activeClubId, applicationId), {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      const data = await api(clubEndpoints.applications(activeClubId));
+      setClubApplications(data.applications || []);
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage(`Application ${status}.`);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -159,17 +265,7 @@ export default function App() {
         }
       );
       setProfileLoaded(true);
-      setProfileForm({
-        phone: data.profile.phone || "",
-        dateOfBirth: data.profile.dateOfBirth
-          ? data.profile.dateOfBirth.slice(0, 10)
-          : "",
-        gender: data.profile.gender || "",
-        position: data.profile.position || "",
-        bio: data.profile.bio || "",
-        emergencyContactName: data.profile.emergencyContactName || "",
-        emergencyContactPhone: data.profile.emergencyContactPhone || "",
-      });
+      setProfileForm(normalizeProfile(data.profile));
       setMessage("Member profile saved.");
     } catch (error) {
       setMessage(error.message);
@@ -186,7 +282,7 @@ export default function App() {
         method: "DELETE",
       });
       setProfileLoaded(false);
-      setProfileForm(emptyProfile);
+      setProfileForm({ ...emptyProfile });
       setMessage("Member profile deleted.");
     } catch (error) {
       setMessage(error.message);
@@ -206,6 +302,7 @@ export default function App() {
     );
 
     setActiveClubId(clubId);
+    setMessage("");
   }
 
   // ======================================
@@ -220,6 +317,9 @@ export default function App() {
     setClubs([]);
     setDiscoverableClubs([]);
     setClubApplications([]);
+    setProfileForm({ ...emptyProfile });
+    setProfileLoaded(false);
+    setApplicationNote("");
     setActiveClubId("");
   }
 
@@ -234,6 +334,52 @@ export default function App() {
   const activeClubRole = activeClub?.membershipRole;
 
   const isClubAdmin = activeClubRole === "Club Admin";
+
+  // Reload club-specific information whenever the selected club changes.
+  useEffect(() => {
+    setClubApplications([]);
+    setProfileForm({ ...emptyProfile });
+    setProfileLoaded(false);
+
+    if (!token || !activeClubId || !activeClub) return;
+
+    let cancelled = false;
+
+    async function loadClubDetails() {
+      setClubDataLoading(true);
+      try {
+        const profileResult = await api(clubEndpoints.profile(activeClubId));
+        if (!cancelled && profileResult?.profile) {
+          setProfileForm(normalizeProfile(profileResult.profile));
+          setProfileLoaded(true);
+        }
+      } catch (error) {
+        // A missing profile means the member can create one.
+        // Other failures are reported instead of pretending the profile is empty.
+        const missing = /404|not found/i.test(error.message || "");
+        if (!cancelled && !missing) {
+          setMessage(`Could not load member profile: ${error.message}`);
+        }
+      }
+
+      if (isClubAdmin) {
+        try {
+          const data = await api(clubEndpoints.applications(activeClubId));
+          if (!cancelled) setClubApplications(data.applications || []);
+        } catch (error) {
+          if (!cancelled) {
+            setMessage(`Could not load applications: ${error.message}`);
+          }
+        }
+      }
+      if (!cancelled) setClubDataLoading(false);
+    }
+
+    loadClubDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, activeClubId, activeClubRole]);
 
   // ======================================
   // LOGIN / REGISTRATION PAGE
@@ -301,7 +447,7 @@ export default function App() {
           />
 
           <button disabled={loading}>
-            {loading ? "Please wait..." : authMode}
+            {loading ? "Please wait..." : authMode === "login" ? "Login" : "Register"}
           </button>
         </form>
 
@@ -360,6 +506,19 @@ export default function App() {
       )}
 
       {/* ===================================
+          MEMBER 3 - ATTENDANCE HISTORY
+          WEEK 2 FEATURE
+      =================================== */}
+
+      {activeClubId && activeClub && (
+        <AttendanceHistoryPage
+          key={`attendance-${activeClubId}`}
+          clubId={activeClubId}
+          role={activeClubRole}
+        />
+      )}
+
+      {/* ===================================
           MEMBER 3 - COACH ASSIGNMENT
           WEEK 2 FEATURE
       =================================== */}
@@ -375,7 +534,7 @@ export default function App() {
           USER CLUBS
       =================================== */}
 
-      {activeClubId && (
+      {activeClubId && activeClub && (
         <EventPage
           key={activeClubId}
           clubId={activeClubId}
@@ -496,8 +655,9 @@ export default function App() {
         )}
       </section>
 
-      {activeClubId && (
+      {activeClubId && activeClub && (
         <>
+          {clubDataLoading && <p>Loading member information...</p>}
           {activeClubRole === "Club Admin" && (
             <section>
               <h2>Membership applications</h2>
