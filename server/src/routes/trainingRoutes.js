@@ -477,4 +477,99 @@ router.post("/attendance/check-in", canView, async (req, res, next) => {
   }
 });
 
+// WEEK 2: ATTENDANCE HISTORY API
+
+// Members can view their own attendance history.
+router.get(
+  "/attendance/history",
+  canView,
+  async (req, res, next) => {
+    try {
+      const attendance = await Attendance.find({
+        clubId: req.clubId,
+        userId: req.user.id,
+      })
+        .populate(
+          "sessionId",
+          "title location startTime endTime"
+        )
+        .sort({ createdAt: -1 })
+        .limit(100);
+
+      res.json({
+        message: "Attendance history retrieved successfully",
+        attendance,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// Club Admin or assigned Coach can view session attendance.
+router.get(
+  "/:id/attendance",
+  canManage,
+  async (req, res, next) => {
+    try {
+      const sessionId = req.params.id;
+
+      if (!mongoose.isValidObjectId(sessionId)) {
+        return res.status(400).json({
+          message: "Invalid training session ID",
+        });
+      }
+
+      const session = await TrainingSession.findOne({
+        _id: sessionId,
+        clubId: req.clubId,
+      });
+
+      if (!session) {
+        return res.status(404).json({
+          message: "Training session not found",
+        });
+      }
+
+      const membership = await ClubMembership.findOne({
+        clubId: req.clubId,
+        userId: req.user.id,
+        status: "active",
+      });
+
+      const isAdmin = membership?.role === "Club Admin";
+
+      const isAssignedCoach =
+        membership?.role === "Coach" &&
+        String(session.assignedCoachId) ===
+          String(req.user.id);
+
+      if (!isAdmin && !isAssignedCoach) {
+        return res.status(403).json({
+          message: "Not authorized to view session attendance",
+        });
+      }
+
+      const attendance = await Attendance.find({
+        clubId: req.clubId,
+        sessionId: session._id,
+      })
+        .populate("userId", "name email")
+        .sort({ checkedInAt: 1 });
+
+      res.set("Cache-Control", "no-store");
+
+      return res.json({
+        session: {
+          _id: session._id,
+          title: session.title,
+        },
+        attendance,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export default router;
