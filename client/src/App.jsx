@@ -1,215 +1,158 @@
-
 import { useEffect, useState } from "react";
-import { api, API_URL } from "./api";
+import { api } from "./api";
 import { io } from "socket.io-client";
-
+import { API_URL } from "./api";
+import AnnouncementPage from "./AnnouncementPage";
+import NotificationPanel from "./NotificationPanel";
+import EventPage from "./EventPage";
 import EquipmentPage from "./EquipmentPage";
 import TrainingSchedulePage from "./TrainingSchedulePage";
 import CoachAssignmentPanel from "./CoachAssignmentPanel";
 import AttendanceHistoryPage from "./AttendanceHistoryPage";
-import EventPage from "./EventPage";
-
-// Existing member-profile fields, shared by create/edit/reset actions.
-const emptyProfile = {
-  phone: "",
-  dateOfBirth: "",
-  gender: "",
-  position: "",
-  bio: "",
-  emergencyContactName: "",
-  emergencyContactPhone: "",
-};
-
-// Check the three membership routes against server/src/routes/clubRoutes.js.
-// Their exact paths were not provided with the pasted App.jsx.
-
-const clubEndpoints = {
-  discoverable: "/api/clubs/discover",
-
-  applications: (clubId) =>
-    `/api/clubs/${clubId}/membership-applications`,
-
-  reviewApplication: (clubId, applicationId) =>
-    `/api/clubs/${clubId}/membership-applications/${applicationId}/review`,
-
-  profile: (clubId) =>
-    `/api/clubs/${clubId}/member-profile`,
-};
-
-
-function normalizeProfile(profile = {}) {
-  return {
-    phone: profile.phone || "",
-    dateOfBirth: profile.dateOfBirth
-      ? String(profile.dateOfBirth).slice(0, 10)
-      : "",
-    gender: profile.gender || "",
-    position: profile.position || "",
-    bio: profile.bio || "",
-    emergencyContactName: profile.emergencyContactName || "",
-    emergencyContactPhone: profile.emergencyContactPhone || "",
-  };
-}
 
 export default function App() {
   const [token, setToken] = useState(
     () => localStorage.getItem("clubsphere_token")
   );
-
   const [authMode, setAuthMode] = useState("login");
-
-  const [auth, setAuth] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-
+  const [auth, setAuth] = useState({ name: "", email: "", password: "" });
   const [clubs, setClubs] = useState([]);
-
-  const [clubForm, setClubForm] = useState({
-    name: "",
-    sport: "",
-    description: "",
-  });
-
+  const [discoverableClubs, setDiscoverableClubs] = useState([]);
+  const [clubApplications, setClubApplications] = useState([]);
+  const [clubForm, setClubForm] = useState({ name: "", sport: "", description: "" });
+  const emptyProfile = {
+    phone: "",
+    dateOfBirth: "",
+    gender: "",
+    position: "",
+    bio: "",
+    emergencyContactName: "",
+    emergencyContactPhone: "",
+  };
+  const [profileForm, setProfileForm] = useState(emptyProfile);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [applicationNote, setApplicationNote] = useState("");
   const [activeClubId, setActiveClubId] = useState(
     () => localStorage.getItem("clubsphere_active_club") || ""
   );
-
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // Club discovery, membership applications, and member profile.
-  const [discoverableClubs, setDiscoverableClubs] = useState([]);
-  const [applicationNote, setApplicationNote] = useState("");
-  const [clubApplications, setClubApplications] = useState([]);
-  const [profileForm, setProfileForm] = useState({ ...emptyProfile });
-  const [profileLoaded, setProfileLoaded] = useState(false);
-  const [clubDataLoading, setClubDataLoading] = useState(false);
-
-  // ======================================
-  // LOAD USER CLUBS
-  // ======================================
+  const [liveNotification, setLiveNotification] = useState(null);
 
   async function loadClubs() {
     setLoading(true);
-
     try {
       const data = await api("/api/clubs");
-      setClubs(data.clubs || []);
+      setClubs(data.clubs);
     } catch (error) {
       setMessage(error.message);
     } finally {
       setLoading(false);
     }
   }
-
-  // ======================================
-  // CLUB DISCOVERY AND APPLICATION WORKFLOWS
-  // ======================================
 
   async function loadDiscoverableClubs() {
     try {
-      const data = await api(clubEndpoints.discoverable);
-      setDiscoverableClubs(
-        Array.isArray(data) ? data : data.clubs || data.discoverableClubs || []
+      const data = await api("/api/clubs/discover");
+      setDiscoverableClubs(data.clubs);
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  async function loadClubApplications() {
+    try {
+      const data = await api(
+        `/api/clubs/${activeClubId}/membership-applications`
       );
-    } catch (error) {
-      setMessage(`Could not load discoverable clubs: ${error.message}`);
-    }
-  }
-
-  async function submitMembershipApplication(clubId) {
-    setLoading(true);
-    setMessage("");
-    try {
-      await api(clubEndpoints.applications(clubId), {
-        method: "POST",
-        body: JSON.stringify({ note: applicationNote.trim() }),
-      });
-      setApplicationNote("");
-      setMessage("Membership application submitted.");
-      await loadDiscoverableClubs();
+      setClubApplications(data.applications);
     } catch (error) {
       setMessage(error.message);
-    } finally {
-      setLoading(false);
     }
   }
-
-  async function reviewMembershipApplication(applicationId, status) {
-    if (!activeClubId || !["approved", "rejected"].includes(status)) return;
-    setLoading(true);
-    setMessage("");
-    try {
-      await api(clubEndpoints.reviewApplication(activeClubId, applicationId), {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      const data = await api(clubEndpoints.applications(activeClubId));
-      setClubApplications(data.applications || []);
-      await loadClubs();
-      await loadDiscoverableClubs();
-      setMessage(`Application ${status}.`);
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // ======================================
-  // AUTHENTICATION AND SOCKET CONNECTION
-  // ======================================
 
   useEffect(() => {
     if (!token) return;
-
     loadClubs();
     loadDiscoverableClubs();
 
-    const socket = io(API_URL, {
-      auth: { token },
-    });
-
-    socket.on("connect_error", (error) => {
-      setMessage(error.message);
-    });
-
+    const socket = io(API_URL, { auth: { token } });
+    socket.on("connect_error", (error) => setMessage(error.message));
+    socket.on("notification", setLiveNotification);
     return () => socket.disconnect();
   }, [token]);
 
-  // ======================================
-  // LOGIN AND REGISTRATION
-  // ======================================
+  useEffect(() => {
+    if (!token || !activeClubId) {
+      setProfileLoaded(false);
+      setProfileForm(emptyProfile);
+      return;
+    }
+    loadMembershipProfile();
+  }, [token, activeClubId]);
+
+  const activeClubRole = clubs.find(
+    (club) => club._id === activeClubId
+  )?.membershipRole;
+
+  useEffect(() => {
+    if (!token || !activeClubId || activeClubRole !== "Club Admin") {
+      setClubApplications([]);
+      return;
+    }
+    loadClubApplications();
+  }, [token, activeClubId, activeClubRole]);
+
+  async function loadMembershipProfile() {
+    setLoading(true);
+    setMessage("");
+    try {
+      const data = await api(
+        `/api/clubs/${activeClubId}/member-profile`
+      );
+      const profile = data.profile;
+      setProfileForm(
+        profile
+          ? {
+              phone: profile.phone || "",
+              dateOfBirth: profile.dateOfBirth
+                ? profile.dateOfBirth.slice(0, 10)
+                : "",
+              gender: profile.gender || "",
+              position: profile.position || "",
+              bio: profile.bio || "",
+              emergencyContactName: profile.emergencyContactName || "",
+              emergencyContactPhone: profile.emergencyContactPhone || "",
+            }
+          : emptyProfile
+      );
+      setProfileLoaded(Boolean(profile));
+    } catch (error) {
+      setMessage(error.message);
+      setProfileLoaded(false);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function submitAuth(event) {
     event.preventDefault();
     setLoading(true);
     setMessage("");
-
     try {
       if (authMode === "register") {
         await api("/api/auth/register", {
           method: "POST",
           body: JSON.stringify(auth),
         });
-
         setAuthMode("login");
-        setMessage(
-          "Registration successful. Please log in."
-        );
+        setMessage("Registration successful. Please log in.");
       } else {
         const data = await api("/api/auth/login", {
           method: "POST",
           body: JSON.stringify(auth),
         });
-
-        localStorage.setItem(
-          "clubsphere_token",
-          data.token
-        );
-
+        localStorage.setItem("clubsphere_token", data.token);
         setToken(data.token);
       }
     } catch (error) {
@@ -219,27 +162,16 @@ export default function App() {
     }
   }
 
-  // ======================================
-  // CREATE CLUB
-  // ======================================
-
   async function createClub(event) {
     event.preventDefault();
     setLoading(true);
     setMessage("");
-
     try {
       await api("/api/clubs", {
         method: "POST",
         body: JSON.stringify(clubForm),
       });
-
-      setClubForm({
-        name: "",
-        sport: "",
-        description: "",
-      });
-
+      setClubForm({ name: "", sport: "", description: "" });
       await loadClubs();
       await loadDiscoverableClubs();
     } catch (error) {
@@ -265,7 +197,17 @@ export default function App() {
         }
       );
       setProfileLoaded(true);
-      setProfileForm(normalizeProfile(data.profile));
+      setProfileForm({
+        phone: data.profile.phone || "",
+        dateOfBirth: data.profile.dateOfBirth
+          ? data.profile.dateOfBirth.slice(0, 10)
+          : "",
+        gender: data.profile.gender || "",
+        position: data.profile.position || "",
+        bio: data.profile.bio || "",
+        emergencyContactName: data.profile.emergencyContactName || "",
+        emergencyContactPhone: data.profile.emergencyContactPhone || "",
+      });
       setMessage("Member profile saved.");
     } catch (error) {
       setMessage(error.message);
@@ -282,7 +224,7 @@ export default function App() {
         method: "DELETE",
       });
       setProfileLoaded(false);
-      setProfileForm({ ...emptyProfile });
+      setProfileForm(emptyProfile);
       setMessage("Member profile deleted.");
     } catch (error) {
       setMessage(error.message);
@@ -291,250 +233,244 @@ export default function App() {
     }
   }
 
-  // ======================================
-  // SWITCH ACTIVE CLUB
-  // ======================================
-
-  function switchClub(clubId) {
-    localStorage.setItem(
-      "clubsphere_active_club",
-      clubId
-    );
-
-    setActiveClubId(clubId);
+  async function submitMembershipApplication(clubId) {
+    setLoading(true);
     setMessage("");
+    try {
+      const data = await api(
+        `/api/clubs/${clubId}/membership-applications`,
+        {
+          method: "POST",
+          body: JSON.stringify({ note: applicationNote }),
+        }
+      );
+      setDiscoverableClubs((currentClubs) =>
+        currentClubs.map((club) =>
+          club._id === clubId
+            ? { ...club, applicationStatus: data.application.status }
+            : club
+        )
+      );
+      setMessage("Membership application submitted.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  // ======================================
-  // LOGOUT
-  // ======================================
+  async function reviewMembershipApplication(applicationId, status) {
+    setLoading(true);
+    setMessage("");
+    try {
+      const data = await api(
+        `/api/clubs/${activeClubId}/membership-applications/${applicationId}/review`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }
+      );
+      setClubApplications((currentApplications) =>
+        currentApplications.map((application) =>
+          application._id === applicationId
+            ? {
+                ...application,
+                status: data.application.status,
+                reviewedAt: data.application.reviewedAt,
+                reviewedBy: data.application.reviewedBy,
+                reviewNote: data.application.reviewNote,
+              }
+            : application
+        )
+      );
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage(`Application ${status}.`);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function updateClub(clubId) {
+    const name = window.prompt("New club name");
+    if (!name?.trim()) return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      await api(`/api/clubs/${clubId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: name.trim() }),
+      });
+
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage("Club updated.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function deleteClub(clubId) {
+    if (!window.confirm("Archive this club?")) return;
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      await api(`/api/clubs/${clubId}`, {
+        method: "DELETE",
+      });
+
+      if (activeClubId === clubId) {
+        localStorage.removeItem("clubsphere_active_club");
+        setActiveClubId("");
+      }
+
+      await loadClubs();
+      await loadDiscoverableClubs();
+      setMessage("Club archived.");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function switchClub(clubId) {
+    setLoading(true);
+    setMessage("");
+
+    try {
+      const data = await api("/api/auth/active-club", {
+        method: "POST",
+        body: JSON.stringify({ clubId }),
+      });
+
+      localStorage.setItem("clubsphere_active_club", clubId);
+      setActiveClubId(clubId);
+      setMessage(`Switched to ${data.activeClub.name}`);
+    } catch (error) {
+      localStorage.removeItem("clubsphere_active_club");
+      setActiveClubId("");
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function logout() {
     localStorage.removeItem("clubsphere_token");
     localStorage.removeItem("clubsphere_active_club");
-
     setToken("");
     setClubs([]);
     setDiscoverableClubs([]);
     setClubApplications([]);
-    setProfileForm({ ...emptyProfile });
-    setProfileLoaded(false);
-    setApplicationNote("");
     setActiveClubId("");
   }
-
-  // ======================================
-  // ACTIVE CLUB INFORMATION
-  // ======================================
-
-  const activeClub = clubs.find(
-    (club) => club._id === activeClubId
-  );
-
-  const activeClubRole = activeClub?.membershipRole;
-
-  const isClubAdmin = activeClubRole === "Club Admin";
-
-  // Reload club-specific information whenever the selected club changes.
-  useEffect(() => {
-    setClubApplications([]);
-    setProfileForm({ ...emptyProfile });
-    setProfileLoaded(false);
-
-    if (!token || !activeClubId || !activeClub) return;
-
-    let cancelled = false;
-
-    async function loadClubDetails() {
-      setClubDataLoading(true);
-      try {
-        const profileResult = await api(clubEndpoints.profile(activeClubId));
-        if (!cancelled && profileResult?.profile) {
-          setProfileForm(normalizeProfile(profileResult.profile));
-          setProfileLoaded(true);
-        }
-      } catch (error) {
-        // A missing profile means the member can create one.
-        // Other failures are reported instead of pretending the profile is empty.
-        const missing = /404|not found/i.test(error.message || "");
-        if (!cancelled && !missing) {
-          setMessage(`Could not load member profile: ${error.message}`);
-        }
-      }
-
-      if (isClubAdmin) {
-        try {
-          const data = await api(clubEndpoints.applications(activeClubId));
-          if (!cancelled) setClubApplications(data.applications || []);
-        } catch (error) {
-          if (!cancelled) {
-            setMessage(`Could not load applications: ${error.message}`);
-          }
-        }
-      }
-      if (!cancelled) setClubDataLoading(false);
-    }
-
-    loadClubDetails();
-    return () => {
-      cancelled = true;
-    };
-  }, [token, activeClubId, activeClubRole]);
-
-  // ======================================
-  // LOGIN / REGISTRATION PAGE
-  // ======================================
 
   if (!token) {
     return (
       <main>
         <h1>ClubSphere</h1>
-
         <div>
-          <button
-            onClick={() => setAuthMode("login")}
-          >
-            Login
-          </button>
-
-          <button
-            onClick={() => setAuthMode("register")}
-          >
-            Register
-          </button>
+          <button onClick={() => setAuthMode("login")}>Login</button>
+          <button onClick={() => setAuthMode("register")}>Register</button>
         </div>
-
         <form onSubmit={submitAuth}>
           {authMode === "register" && (
             <input
               placeholder="Name"
               value={auth.name}
-              onChange={(event) =>
-                setAuth({
-                  ...auth,
-                  name: event.target.value,
-                })
-              }
+              onChange={(event) => setAuth({ ...auth, name: event.target.value })}
               required
             />
           )}
-
           <input
             type="email"
             placeholder="Email"
             value={auth.email}
-            onChange={(event) =>
-              setAuth({
-                ...auth,
-                email: event.target.value,
-              })
-            }
+            onChange={(event) => setAuth({ ...auth, email: event.target.value })}
             required
           />
-
           <input
             type="password"
             minLength={8}
             placeholder="Password"
             value={auth.password}
-            onChange={(event) =>
-              setAuth({
-                ...auth,
-                password: event.target.value,
-              })
-            }
+            onChange={(event) => setAuth({ ...auth, password: event.target.value })}
             required
           />
-
           <button disabled={loading}>
-            {loading ? "Please wait..." : authMode === "login" ? "Login" : "Register"}
+            {loading ? "Please wait..." : authMode}
           </button>
         </form>
-
-        {message && (
-          <p role="alert">{message}</p>
-        )}
+        {message && <p role="alert">{message}</p>}
       </main>
     );
   }
-
-  // ======================================
-  // MAIN CLUBSPHERE DASHBOARD
-  // ======================================
 
   return (
     <main>
       <header>
         <h1>ClubSphere</h1>
-
-        <button onClick={logout}>
-          Logout
-        </button>
+        <button onClick={logout}>Logout</button>
       </header>
 
-      {message && (
-        <p role="alert">{message}</p>
-      )}
-
+      {message && <p role="alert">{message}</p>}
+      <NotificationPanel refreshKey={liveNotification?._id} />
+      {activeClubId && <p>Active club: {activeClubId}</p>}
       {activeClubId && (
-        <p>
-          Active club: {activeClub?.name || activeClubId}
-        </p>
-      )}
-
-      {/* ===================================
-          MEMBER 5 - EQUIPMENT MODULE
-      =================================== */}
-
-      {activeClubId && activeClub && (
-        <EquipmentPage
-          key={`equipment-${activeClubId}`}
-          role={activeClubRole}
+        <AnnouncementPage
+          key={`announcements-${activeClubId}`}
+          role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
+          refreshKey={liveNotification?._id}
         />
       )}
-
-      {/* ===================================
-          MEMBER 3 - TRAINING SCHEDULE
-      =================================== */}
-
-      {activeClubId && activeClub && (
-        <TrainingSchedulePage
-          key={`training-${activeClubId}`}
-          clubId={activeClubId}
-          role={activeClubRole}
-        />
-      )}
-
-      {/* ===================================
-          MEMBER 3 - ATTENDANCE HISTORY
-          WEEK 2 FEATURE
-      =================================== */}
-
-      {activeClubId && activeClub && (
+      {activeClubId && (
+  <EquipmentPage
+    key={`equipment-${activeClubId}`}
+    role={clubs.find((club) => club._id === activeClubId)?.membershipRole}
+  />
+)}
+{activeClubId && (
+  <TrainingSchedulePage
+    key={`training-${activeClubId}`}
+    clubId={activeClubId}
+    role={
+      clubs.find((club) => club._id === activeClubId)
+        ?.membershipRole
+    }
+  />
+)}
+      {/* MEMBER 3 - WEEK 2: ATTENDANCE HISTORY */}
+      {activeClubId && (
         <AttendanceHistoryPage
           key={`attendance-${activeClubId}`}
           clubId={activeClubId}
-          role={activeClubRole}
+          role={clubs.find(
+            (club) => club._id === activeClubId
+          )?.membershipRole}
         />
       )}
 
-      {/* ===================================
-          MEMBER 3 - COACH ASSIGNMENT
-          WEEK 2 FEATURE
-      =================================== */}
+      {/* MEMBER 3 - WEEK 2: COACH ASSIGNMENT */}
+      {activeClubId &&
+        clubs.find(
+          (club) => club._id === activeClubId
+        )?.membershipRole === "Club Admin" && (
+          <CoachAssignmentPanel
+            key={`coach-${activeClubId}`}
+            clubId={activeClubId}
+          />
+        )}
 
-      {activeClubId && isClubAdmin && (
-        <CoachAssignmentPanel
-          key={`coach-${activeClubId}`}
-          clubId={activeClubId}
-        />
-      )}
-
-      {/* ===================================
-          USER CLUBS
-      =================================== */}
-
-      {activeClubId && activeClub && (
+      {activeClubId && (
         <EventPage
           key={activeClubId}
           clubId={activeClubId}
@@ -546,77 +482,65 @@ export default function App() {
 
       <section>
         <h2>Your clubs</h2>
-
         {loading ? (
           <p>Loading...</p>
         ) : (
           <ul>
             {clubs.map((club) => (
               <li key={club._id}>
-                <strong>{club.name}</strong>
-                {" — "}
-                {club.sport}
-                {" ("}
-                {club.membershipRole}
-                {") "}
-
-                <button
-                  onClick={() => switchClub(club._id)}
-                >
+                <strong>{club.name}</strong> ΓÇö {club.sport} ({club.membershipRole})
+                <button disabled={loading} onClick={() => switchClub(club._id)}>
                   Switch
                 </button>
+                {club.membershipRole === "Club Admin" && (
+                  <>
+                    <button
+                      disabled={loading}
+                      onClick={() => updateClub(club._id)}
+                    >
+                      Update
+                    </button>
+                    <button
+                      disabled={loading}
+                      onClick={() => deleteClub(club._id)}
+                    >
+                      Archive
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      {/* ===================================
-          CREATE CLUB
-      =================================== */}
-
       <section>
         <h2>Create club</h2>
-
         <form onSubmit={createClub}>
           <input
             placeholder="Club name"
             value={clubForm.name}
             onChange={(event) =>
-              setClubForm({
-                ...clubForm,
-                name: event.target.value,
-              })
+              setClubForm({ ...clubForm, name: event.target.value })
             }
             required
           />
-
           <input
             placeholder="Sport"
             value={clubForm.sport}
             onChange={(event) =>
-              setClubForm({
-                ...clubForm,
-                sport: event.target.value,
-              })
+              setClubForm({ ...clubForm, sport: event.target.value })
             }
             required
           />
-
           <textarea
             placeholder="Description"
             value={clubForm.description}
             onChange={(event) =>
-              setClubForm({
-                ...clubForm,
-                description: event.target.value,
-              })
+              setClubForm({ ...clubForm, description: event.target.value })
             }
           />
-
-          <button disabled={loading}>
-            Create club
-          </button>
+          <button disabled={loading}>Create club</button>
         </form>
       </section>
 
@@ -634,11 +558,11 @@ export default function App() {
           <ul>
             {discoverableClubs.map((club) => (
               <li key={club._id}>
-                <strong>{club.name}</strong> — {club.sport}
+                <strong>{club.name}</strong> ΓÇö {club.sport}
                 {club.membershipRole ? (
-                  <span> — Already a member ({club.membershipRole})</span>
+                  <span> ΓÇö Already a member ({club.membershipRole})</span>
                 ) : club.applicationStatus === "pending" ? (
-                  <span> — Application pending</span>
+                  <span> ΓÇö Application pending</span>
                 ) : (
                   <button
                     disabled={loading}
@@ -655,9 +579,8 @@ export default function App() {
         )}
       </section>
 
-      {activeClubId && activeClub && (
+      {activeClubId && (
         <>
-          {clubDataLoading && <p>Loading member information...</p>}
           {activeClubRole === "Club Admin" && (
             <section>
               <h2>Membership applications</h2>

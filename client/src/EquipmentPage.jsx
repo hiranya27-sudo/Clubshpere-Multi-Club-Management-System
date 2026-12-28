@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import AllocationPanel from "./AllocationPanel";
 
 const EMPTY_FORM = { name: "", totalQuantity: 1, condition: "good" };
 
@@ -132,7 +133,8 @@ export default function EquipmentPage({ role }) {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Quantity</th>
+              <th>Total</th>
+              <th>Available</th>
               <th>Condition</th>
               {canManage && <th>Actions</th>}
             </tr>
@@ -142,6 +144,7 @@ export default function EquipmentPage({ role }) {
               <tr key={item._id}>
                 <td>{item.name}</td>
                 <td>{item.totalQuantity}</td>
+                <td>{item.availableQuantity}</td>
                 <td>{item.condition}</td>
                 {canManage && (
                   <td>
@@ -154,6 +157,12 @@ export default function EquipmentPage({ role }) {
           </tbody>
         </table>
       )}
+
+      <AllocationPanel
+        items={items}
+        canManage={canManage}
+        onStockChange={loadItems}
+      />
     </section>
   );
 }
